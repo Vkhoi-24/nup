@@ -1,0 +1,54 @@
+// Trường học: hành lang dài ở giữa, hai dãy phòng hai bên
+import { tagList } from '../props.js'
+import { lowcab } from './office.js'
+const klass = (g, R) => {
+  g.f('desk', 0.6, -3.6, 's'); const o = g.furn[g.furn.length - 1]; g.top(o, 'teacher', -0.5, 0, 0.74, 0.9); g.top(o, 'teacher', 0.1, 0.05, 0.74, 0.7); g.top(o, 'teacher', 0.6, 0, 0.74, 0.7); g.s('sseat', 0.6, -4.3, 's', 0.8)
+  g.d('bboard', 0, -g.hd + 0.12, 1.75, 's'); g.d('projector', 0, 0, 3.3)
+  for (const u of [-3.2, -1.1, 1.0, 3.1]) for (const v of [-1.6, 0.1, 1.8, 3.4]) { if (R.chance(0.1)) continue; g.f('sdesk', u, v, 'n', { tag: 'pupil' }); g.s('sseat', u, v + 0.62, 'n', 0.85, 0.08); if (R.chance(0.35)) g.s('bags', u + 0.4, v + 0.05, 'n', 0.8, 0.02) }
+  g.rim('corner', 3, 0.8); g.corners('corner', 0.7)
+}
+export const school = {
+  id: 'school', name: 'Trường học', H: 3.4, cols: [10.5, 10.5, 10.5, 10.5], rows: [11, 6, 11], start: 'hall', fill: 0.8, max: 250,
+  plan: R => { const a = R.shuffle(['klass', 'klass', 'lab', 'art']), b = R.pick([['gym', 'gym', 'lib', 'food'], ['lib', 'food', 'gym', 'gym'], ['food', 'gym', 'gym', 'lib']]), h = ['hall', 'hall', 'hall', 'hall']; return R.chance(0.5) ? [a, h, b] : [b, h, a] },
+  zones: {
+    hall: { name: 'Hành lang', gen(g, R) {
+      for (const u of [-3.2, 0, 3.2]) { if (R.chance(0.45)) g.f('lockers', u, R.pick([-2.7, 2.7]) , 's'); }
+      g.furn.forEach(o => { if (o.type === 'lockers' && Math.abs(o.x - g.c.x) < 5) { const top = o.z < g.c.z; o.yaw = top ? 0 : Math.PI } })
+      if (R.chance(0.7)) g.f('bench', R.range(-3, 3), 2.6, 'n', { tag: 'pupil' })
+      g.rim('hall', 5, 0.8, 0.45); g.mid('ballz', 1, 0.4)
+    } },
+    klass: { name: 'Lớp học', wall: 'wall', gen: klass },
+    lab: { name: 'Phòng thí nghiệm', wall: 'wall', gen(g, R) {
+      for (const u of [-2.4, 1.6]) for (const v of [-2.2, 0.3, 2.8]) if (!R.chance(0.1)) { g.f('labtable', u, v, 's', { tag: 'lab' }); g.s('stool', u - 0.6, v + 0.8, 'n', 0.75); g.s('stool', u + 0.6, v + 0.8, 'n', 0.75) }
+      g.d('bboard', 0, -g.hd + 0.12, 1.75, 's'); for (const v of [-3, -1]) g.f('bookcase', 4.9, v, 'w', { tag: 'lab' }); g.s('bones', -4.4, -4.4, 's', 0.95); g.s('bones', 4.4, 3.6, 'w', 0.8); g.s('bones', 3.6, -4.6, 's', 0.7)
+      g.rim('corner', 3, 0.8); lowcab(g, -2, 5.0, 'n', 'lab')
+    } },
+    art: { name: 'Phòng mỹ thuật', wall: 'wall', gen(g, R) {
+      for (const [u, v] of [[-3, -2.4], [-0.8, -3], [1.6, -2.4], [3.4, -0.4], [-3.4, 0.6], [2.2, 2], [-0.4, 2.6], [-2.8, 3.2]]) { g.s('easel', u, v, R.pick(['s', 'e', 'w']), 0.85, 0.2); if (R.chance(0.7)) g.s('stool', u + 0.3, v + 0.95, 'n', 0.7) }
+      g.f('longt', 0, 0, 's', { tag: 'art' }); g.f('bookcase', -1.6, -5.2, 's', { tag: 'art' }); g.f('bookcase', 0.2, -5.2, 's', { tag: 'art' }); lowcab(g, 3, 5.0, 'n', 'art'); g.d('paintsplat', 0.6, 1, 0); g.d('paintsplat', -2, -1, 0)
+      g.rim('paint', 4, 0.8); g.corners('corner', 0.7)
+    } },
+    lib: { name: 'Thư viện', wall: 'glass', gen(g, R) {
+      for (const u of [-3.6, -1.8, 0, 1.8]) for (const v of [-3.4, -1.4]) if (!R.chance(0.1)) g.f('bookcase', u, v, R.pick(['e', 'w']), { tag: 'book' })
+      for (const u of [-2.6, 1.6]) { g.f('longt', u, 2.2, 's', { tag: 'book' }); for (const a of [-0.7, 0.1, 0.8]) { g.s('sseat', u + a, 1.4, 's', 0.7); g.s('sseat', u + a, 3.0, 'n', 0.7) } }
+      g.f('bookcase', 4.8, 0, 'w', { tag: 'book' }); g.f('bookcase', 4.8, 2, 'w', { tag: 'book' }); g.s('lazy', -4.2, 4.2, 'n', 0.8); g.s('lazy', 3.6, 4.2, 'n', 0.8); g.rim('corner', 3, 0.7)
+    } },
+    gym: { name: 'Nhà thể chất', wall: 'wall', merge: true, gen(g, R) {
+      g.f('hoop', 0, -4.4, 's'); g.f('bleacher', -1.8, 4.5, 'n', { tag: 'sport' }); g.f('bleacher', 1.6, 4.5, 'n', { tag: 'sport' }); g.f('vault', R.range(-3, 3), 0.4, R.pick(['s', 'e']))
+      for (const [u, v] of [[-3.6, -3], [3.4, -3.2], [-2, -1.4], [2.4, 1.8], [-3.4, 2.2], [0.6, -1]]) g.s('ballz', u, v, 's', 0.85, 0.3)
+      g.rim('sport2', 6, 0.8); g.d('courtline', 0, -1.4, 0, 's')
+    } },
+    food: { name: 'Căng tin', wall: 'glass', gen(g, R) {
+      const c = g.f('counter', -1.6, -4.6, 's'), d = g.f('counter', 1.5, -4.6, 's'); for (const a of [-1.1, -0.4, 0.4, 1.1]) { g.top(c, 'canteen', a, 0, 0.92, 0.75); g.top(d, 'canteen', a, 0, 0.92, 0.7) }
+      for (const v of [-1.6, 0.9, 3.4]) for (const u of [-2.4, 1.6]) if (!R.chance(0.08)) { g.f('longt', u, v, 's', { tag: 'canteen' }); g.f('lbench', u, v - 0.68, 's'); g.f('lbench', u, v + 0.68, 's') }
+      g.f('vending', 4.7, -1, 'w'); g.f('fridge', 4.7, 0.4, 'w'); g.rim('corner', 4, 0.8); g.corners('corner', 0.6)
+    } }
+  },
+  hang: { '*': [['clockw', 2.3], ['frame', 1.75], ['pennants', 2.6], ['notice', 1.7]], gym: [['pennants', 2.7], ['clockw', 2.6]], art: [['frame', 1.75]], klass: [['notice', 1.7], ['frame', 1.75], ['pennants', 2.7]] },
+  // [nội thất, nhãn đồ đặt lên, true nếu kê giữa phòng]
+  area: 32, more: { hall: [['lockers'], ['lbench'], ['bookcase', 'book']], gym: [['vault', '', true], ['lbench'], ['bleacher', 'sport']], '*': [['lowcab'], ['bookcase', 'book'], ['sdesk', 'pupil'], ['lbench']] },
+  tags: tagList({
+    pupil: 'books5 pens5 lunch4 abacus3 globe1', teacher: 'globe4 books3 pens3 clock3 laptop2 mug2', lab: 'micro5 beaker6 globe2 books2 jar2', art: 'pens5 vase3 jar3 lamp2 books2', book: 'books8 globe2 cup2 cactus2 clock2', canteen: 'lunch5 noodle4 milk3 crois2 tray2 juice3', sport: 'cup4 lunch2 towel3 speaker0'.replace(' speaker0', ''),
+    sseat: 'schair8 stool1', stool: 'stool1', bags: 'bag5 box1 bin1', bones: 'bones1', easel: 'easel1', lazy: 'bean3 puff2', ballz: 'ball6 cone4 bag2', sport2: 'ball5 cone4 bag3 speaker2 drum2 box2', paint: 'paint5 bin2 stool2 box2', hall: 'bag5 bin4 plant4 ext4 umbrella3 schair2 cooler2', corner: 'plant4 bin4 fan4 ext3 box2 bag2'
+  })
+}

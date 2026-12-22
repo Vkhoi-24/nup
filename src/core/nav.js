@@ -2,9 +2,9 @@
 import { HUMAN } from './props.js'
 const S = 0.5
 export class Nav {
-  constructor(world) {
+  constructor(world, W, D) {
     this.w = world
-    this.ox = -21; this.oz = -15; this.nx = 84; this.nz = 60
+    this.ox = -W / 2; this.oz = -D / 2; this.nx = Math.ceil(W / S); this.nz = Math.ceil(D / S)
     this.ok = new Uint8Array(this.nx * this.nz)
     for (let k = 0; k < this.nz; k++) for (let i = 0; i < this.nx; i++)
       this.ok[k * this.nx + i] = world.free(this.X(i), 0.01, this.Z(k), HUMAN.r - 0.02, HUMAN.h) ? 1 : 0
@@ -38,8 +38,9 @@ export class Nav {
   connected(zones) {
     return zones.every(z => {
       let n = 0
-      for (let a = -6; a <= 6; a++) for (let b = -4; b <= 4; b++) if (this.open(z.x + a, z.z + b)) n++
-      return n > 25
+      const w = Math.floor(z.w / 2 - 1), d = Math.floor(z.d / 2 - 1)
+      for (let a = -w; a <= w; a++) for (let b = -d; b <= d; b++) if (this.open(z.x + a, z.z + b)) n++
+      return n > (2 * w + 1) * (2 * d + 1) * 0.2
     })
   }
   path(ax, az, bx, bz) {

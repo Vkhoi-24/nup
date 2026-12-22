@@ -9,6 +9,7 @@ export class World {
     this.dims = dims // chỉ số loại -> {w,d,h}
     this.grid = new Map()
     this.stamp = 0
+    this.extra = [] // vật tạm thời: mồi giả và người trốn đang đứng yên, để thợ săn không đi xuyên qua mà lộ
     for (const b of boxes) this.add(b)
     for (const p of props) this.add(p.box)
   }
@@ -30,6 +31,7 @@ export class World {
         if (!l) continue
         for (const b of l) if (b._s !== s) { b._s = s; if (fn(b)) return true }
       }
+    for (const b of this.extra) if (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1 && fn(b)) return true
     return false
   }
   free(x, y, z, r, h) {

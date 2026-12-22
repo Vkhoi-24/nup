@@ -2,12 +2,13 @@
 let ctx, master, vol = 0.55, muted = false, boss = false
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return }
-  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.connect(ctx.destination); apply() } catch {}
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.connect(ctx.destination); apply(); if (want) ambient(want) } catch {}
 }
 const apply = () => { if (master) master.gain.setTargetAtTime(muted || boss ? 0 : vol, ctx.currentTime, 0.01) }
 export const setMuted = m => { muted = m; apply() }
 export const setBoss = b => { boss = b; if (master && b) { master.gain.cancelScheduledValues(0); master.gain.value = 0 } apply() }
 export const isMuted = () => muted
+export const setVolume = v => { vol = v * 0.8; apply() }
 export function listener(x, y, z, fx, fz) {
   if (!ctx) return
   const l = ctx.listener
@@ -45,6 +46,10 @@ const S = {
   win: (o, t) => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(o, t + i * 0.11, 'triangle', [[0, f], [0.1, f]], 0.2, 0.22)),
   lose: (o, t) => [440, 392, 349, 262].forEach((f, i) => tone(o, t + i * 0.16, 'triangle', [[0, f], [0.1, f * 0.98]], 0.24, 0.22)),
   caught: (o, t) => tone(o, t, 'sawtooth', [[0, 620], [0.45, 110]], 0.5, 0.22, ['lowpass', 1500]),
+  smoke: (o, t) => { noise(o, t, 0.9, 0.7, 520, 0.5, 'lowpass'); tone(o, t, 'sine', [[0, 150], [0.2, 60]], 0.24, 0.4) },
+  radar: (o, t) => { for (let i = 0; i < 2; i++) tone(o, t + i * 0.22, 'sine', [[0, 880 + i * 220], [0.18, 860 + i * 220]], 0.3, 0.2) },
+  warn: (o, t) => { for (let i = 0; i < 3; i++) tone(o, t + i * 0.2, 'triangle', [[0, 740], [0.1, 740]], 0.13, 0.2) },
+  power: (o, t) => { tone(o, t, 'sawtooth', [[0, 420], [0.9, 38]], 0.95, 0.26, ['lowpass', 900]); noise(o, t, 0.08, 0.4, 2400) },
   ui: (o, t) => tone(o, t, 'triangle', [[0, 660], [0.05, 880]], 0.07, 0.1)
 }
 const TAUNT = [
@@ -57,3 +62,20 @@ const TAUNT = [
 ]
 export function play(name, pos, g) { if (!ctx || boss || muted) return; try { S[name](out(pos, g), ctx.currentTime + 0.005) } catch {} }
 export function playTaunt(k, pos) { if (!ctx || boss || muted) return; try { TAUNT[k % TAUNT.length](out(pos, 1.5), ctx.currentTime + 0.005) } catch {} }
+
+// ---- tiếng nền rất nhỏ theo từng map ----
+let amb, want = ''
+export function ambient(th) {
+  want = th
+  if (amb) { const a = amb; amb = null; try { a.g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); clearInterval(a.i); setTimeout(() => a.s.stop(), 1500) } catch {} }
+  if (!th || !ctx) return
+  try {
+    if (!nb) noise(out(null, 0), ctx.currentTime, 0.02, 0.0001, 400)
+    const g = ctx.createGain(), f = ctx.createBiquadFilter(), s = ctx.createBufferSource(), l = ctx.createOscillator(), lg = ctx.createGain()
+    const [type, hz, lv, rate, dep] = { beach: ['lowpass', 620, 0.05, 0.11, 0.035], tet: ['bandpass', 520, 0.05, 0.3, 0.012], cafe: ['bandpass', 420, 0.03, 0.23, 0.008], mart: ['lowpass', 210, 0.05, 0.05, 0.004], depot: ['lowpass', 130, 0.09, 0.07, 0.02], school: ['lowpass', 180, 0.035, 0.09, 0.006], home: ['lowpass', 150, 0.03, 0.06, 0.004] }[th] || ['lowpass', 170, 0.045, 0.05, 0.004]
+    s.buffer = nb; s.loop = true; f.type = type; f.frequency.value = hz; f.Q.value = 0.6; g.gain.value = 0; g.gain.setTargetAtTime(lv, ctx.currentTime, 1.2); l.frequency.value = rate; lg.gain.value = dep; l.connect(lg); lg.connect(g.gain)
+    s.connect(f); f.connect(g); g.connect(master); s.start(); l.start()
+    const bird = { beach: 1, home: 1, cafe: 1 }[th], cricket = th === 'tet'
+    amb = { g, s, i: setInterval(() => { if (boss || muted || document.hidden) return; const t = ctx.currentTime + 0.02, o = out([Math.random() * 30 - 15, 4, Math.random() * 30 - 15], 0.35); if (bird) for (let i = 0; i < 3; i++) tone(o, t + i * 0.12, 'sine', [[0, 2300 + Math.random() * 900], [0.07, 3100]], 0.08, 0.1); else if (cricket) for (let i = 0; i < 6; i++) tone(o, t + i * 0.055, 'sine', [[0, 4300], [0.03, 4300]], 0.035, 0.05) }, 4200) }
+  } catch {}
+}

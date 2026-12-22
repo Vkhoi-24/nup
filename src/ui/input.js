@@ -13,6 +13,8 @@ export class Input {
       if (e.code === 'Space') this.jump = true
       if (e.code === 'KeyT') on.taunt()
       if (e.code === 'KeyE') on.act()
+      if (e.code === 'KeyF') on.skill(0)
+      if (e.code === 'KeyG') on.skill(1)
       if (e.code === 'KeyQ') on.turn(1)
       if (e.code === 'KeyR') on.turn(-1)
     })
@@ -25,6 +27,7 @@ export class Input {
       if (!this.locked && !this.noLock) { this.lock(); return }
       if (this.noLock) { this.drag = { x: e.clientX, y: e.clientY, m: 0 }; return }
       if (e.button === 0) on.act()
+      if (e.button === 2) on.skill(0)
     })
     addEventListener('mousemove', e => {
       if (this.locked) { if (Math.abs(e.movementX) < 400) { this.dx += e.movementX; this.dy += e.movementY } }
@@ -35,7 +38,8 @@ export class Input {
     canvas.addEventListener('contextmenu', e => e.preventDefault())
     this.touches()
   }
-  lock() { try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { if (!document.pointerLockElement) { this.fails = (this.fails || 0) + 1; if (this.fails > 1) { this.noLock = true; this.on.lock(false) } } }) } catch { this.noLock = true } }
+  // xin chế độ chuột không gia tốc trước, máy nào không có thì dùng chế độ thường
+  lock(raw = !this.noRaw) { try { const p = this.canvas.requestPointerLock(raw ? { unadjustedMovement: true } : undefined); if (p && p.catch) p.catch(e => { if (raw && e && e.name === 'NotSupportedError') { this.noRaw = true; return this.lock(false) } if (!document.pointerLockElement) { this.fails = (this.fails || 0) + 1; if (this.fails > 1) { this.noLock = true; this.on.lock(false) } } }) } catch { this.noLock = true } }
   unlock() { if (document.pointerLockElement) document.exitPointerLock() }
   touches() {
     const c = this.canvas, stick = this.pad.querySelector('.stick'), nub = stick.firstElementChild
@@ -65,7 +69,7 @@ export class Input {
     }, { passive: false })
     const end = e => { for (const t of e.changedTouches) { if (move && t.identifier === move.id) { move = null; this.mx = this.mz = 0; nub.style.transform = ''; stick.classList.remove('on') } if (look && t.identifier === look.id) look = null } }
     c.addEventListener('touchend', end); c.addEventListener('touchcancel', end)
-    this.pad.querySelectorAll('button').forEach(b => b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); this.setTouch(); const k = b.dataset.k; if (k === 'jump') this.jump = true; else if (k === 'act') this.on.act(); else if (k === 'turn') this.on.turn(1); else if (k === 'taunt') this.on.taunt() }, { passive: false }))
+    this.pad.querySelectorAll('button').forEach(b => b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); this.setTouch(); const k = b.dataset.k; if (k === 'jump') this.jump = true; else if (k === 'act') this.on.act(); else if (k === 'turn') this.on.turn(1); else if (k === 'taunt') this.on.taunt(); else if (k === 's0') this.on.skill(0); else if (k === 's1') this.on.skill(1) }, { passive: false }))
   }
   setTouch() { if (!this.touch) { this.touch = true; this.on.lock(false) } document.body.classList.add('touch') }
   read() {
