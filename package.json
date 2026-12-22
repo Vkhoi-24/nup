@@ -1,0 +1,26 @@
+{
+  "name": "nup",
+  "version": "0.1.0",
+  "description": "Núp - game trốn tìm biến hình 3D chơi trên trình duyệt",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/map.mjs && node test/sim.mjs 6 30 && node test/sim.mjs 10 30",
+    "servers": "node test/servers.mjs"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "three": "^0.188.0",
+    "trystero": "^0.27.0"
+  },
+  "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@trystero-p2p/ws-relay": "^0.27.0",
+    "aedes": "^0.51.3",
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.23.4"
+  },
+  "type": "module",
+  "private": true
+}
