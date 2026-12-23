@@ -9,6 +9,8 @@ Trốn tìm biến hình 3D cho 4-10 người. Mở link là chơi, không cài 
 - Người trốn có 25 giây để biến hình. Thợ săn có 150 giây để tìm. Ai bị bắt thì thành thợ săn. 4-5 người có 1 thợ săn, 6-8 người có 2, 9-10 người có 3.
 - Một trận 4 ván mất khoảng 13 phút. Thiếu người thì bot vào thay, có 3 mức khó.
 - Phím `E` khóa đứng yên: lỡ chạm phím hay lăn chuột cũng không nhúc nhích, máy quay vẫn xoay. Phím `M` phóng to bản đồ.
+- Đang chơi thì con trỏ chuột ẩn hẳn. `Esc` mở menu tạm nghỉ và hiện lại con trỏ, `N` tắt tiếng.
+- Điện thoại luôn chơi màn hình ngang, kể cả khi máy đang khóa xoay. Cần iOS 16 hoặc Android có Chrome từ bản 105.
 - Phím `` ` `` (dưới Esc) hiện bảng tính che màn hình. Điện thoại thì chạm 3 ngón tay.
 
 ## Luật thêm, chủ phòng bật tắt được

@@ -1,3 +1,4 @@
+import { scr } from './screen.js'
 // Bản đồ nhỏ góc trái: phòng, hẻm, tường, cửa. Chỉ vẽ những gì người chơi được phép biết:
 // chính mình, thợ săn khác (nếu là thợ săn), vùng vừa dò. Không bao giờ vẽ người trốn hay tiếng kêu.
 export class MiniMap {
@@ -5,7 +6,7 @@ export class MiniMap {
   set(map) { this.map = map; this.lay = {}; this.seen = new Set(); this.at = -1; this.rad = null; this.toggle(false) }
   toggle(v = !this.big) { this.big = v; this.root.classList.toggle('big', v) }
   size() {
-    const m = this.map, touch = document.body.classList.contains('touch'), w = this.big ? Math.min(innerWidth * 0.82, innerHeight * 0.62 * (m.W / m.D), 980) : touch ? (innerWidth < 560 ? 132 : 150) : Math.min(232, innerWidth * 0.2)
+    const m = this.map, touch = document.body.classList.contains('touch'), w = this.big ? Math.min(scr.w * 0.82, scr.h * 0.62 * (m.W / m.D), 980) : touch ? (scr.w < 560 ? 132 : 150) : Math.min(232, scr.w * 0.2)
     const r = Math.min(2, devicePixelRatio || 1); return { w: Math.round(w), h: Math.round((w * m.D) / m.W), r }
   }
   layer(s) { // phần tĩnh, vẽ một lần cho mỗi cỡ
