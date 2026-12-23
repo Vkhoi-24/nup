@@ -5,8 +5,8 @@ const stalls = (g, R, tag, floor) => {
   g.mid(floor, 2, 0.5); g.corners(floor, 0.6)
 }
 export const tet = {
-  id: 'tet', name: 'Chợ Tết', H: 4.5, cols: [10, 10, 10, 10], rows: [10, 9, 10], start: 'gate', fill: 0.82, max: 240,
-  plan: R => { const k = R.shuffle(['flower', 'flower', 'food', 'food', 'gifts', 'gifts', 'stage', 'gate', 'games', 'altar', 'park', 'fruit']); return [k.slice(0, 4), k.slice(4, 8), k.slice(8)] },
+  id: 'tet', name: 'Chợ Tết', H: 4.5, cols: [10, 10, 10, 10, 10], rows: [10, 9, 10], start: 'gate', fill: 0.82, max: 185,
+  plan: R => { const k = R.shuffle(['flower', 'flower', 'food', 'food', 'gifts', 'gifts', 'stage', 'gate', 'games', 'altar', 'park', 'fruit', 'games', 'fruit', R.pick(['flower', 'food', 'gifts'])]); return [k.slice(0, 5), k.slice(5, 10), k.slice(10)] },
   zones: {
     flower: { name: 'Đường hoa', sky: true, gen(g, R) {
       for (const u of [-3.0, 0.2, 3.2]) if (!R.chance(0.12)) g.f('steps', u, -2.6, 's', { tag: 'pots' })

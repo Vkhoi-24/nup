@@ -13,8 +13,8 @@ const aisle = tag => (g, R) => {
   g.mid('floor', 3, 0.6); g.rim('floor', 2, 0.5)
 }
 export const mart = {
-  id: 'mart', name: 'Siêu thị mini', H: 3.8, cols: [14, 14, 14], rows: [9, 12, 9], start: 'check', fill: 0.62, max: 270,
-  plan: R => [R.shuffle(['stock', 'cold', 'bake']), R.shuffle(['dry', 'snack', 'drink']), R.shuffle(['check', 'fresh', 'house'])],
+  id: 'mart', name: 'Siêu thị mini', H: 3.8, cols: [14, 14, 14, 14], rows: [9, 12, 9], start: 'check', fill: 0.62, aid: 0.22, max: 206,
+  plan: R => [R.shuffle(['stock', 'cold', 'bake', R.pick(['stock', 'cold'])]), R.shuffle(['dry', 'snack', 'drink', R.pick(['dry', 'snack', 'drink'])]), R.shuffle(['check', 'fresh', 'house', R.pick(['fresh', 'house'])])],
   zones: {
     dry: { name: 'Đồ khô', gen: aisle('dry') }, snack: { name: 'Bánh kẹo', gen: aisle('snack') }, drink: { name: 'Nước uống', gen: aisle('drink') },
     stock: { name: 'Kho sau', wall: 'wall', gen(g, R) {

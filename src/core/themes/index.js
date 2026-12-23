@@ -6,5 +6,7 @@ import { tet } from './tet.js'
 import { school } from './school.js'
 import { home } from './home.js'
 import { beach } from './beach.js'
+import { addLanes } from './lanes.js'
 export const THEMES = { office, mart, cafe, depot, tet, school, home, beach }
+for (const th of Object.values(THEMES)) addLanes(th)
 export const THEME_IDS = Object.keys(THEMES)

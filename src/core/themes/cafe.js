@@ -12,8 +12,8 @@ const garden = (g, R) => {
   g.rim('garden', 9, 0.85); g.mid('garden', 3, 0.6)
 }
 export const cafe = {
-  id: 'cafe', name: 'Cà phê sân vườn', H: 3.4, cols: [14, 14, 14], rows: [10, 10, 10], start: 'terrace', shell: 'glass', fill: 0.8, max: 235,
-  plan: R => { const a = [R.shuffle(['roast', 'bar', 'read']), R.shuffle(['hall', 'music', 'hall']), R.shuffle(['garden', 'terrace', 'garden'])]; return R.chance(0.5) ? a : a.reverse() },
+  id: 'cafe', name: 'Cà phê sân vườn', H: 3.4, cols: [14, 14, 14, 14], rows: [10, 10, 10], start: 'terrace', shell: 'glass', fill: 0.8, aid: 0.15, max: 178,
+  plan: R => { const a = [R.shuffle(['roast', 'bar', 'read', R.pick(['read', 'hall'])]), R.shuffle(['hall', 'music', 'hall', R.pick(['bar', 'read'])]), R.shuffle(['garden', 'terrace', 'garden', R.pick(['garden', 'terrace'])])]; return R.chance(0.5) ? a : a.reverse() },
   zones: {
     hall: { name: 'Phòng khách', gen(g, R) {
       tables(g, R, [[-4.2, -2.4], [0, -2.6], [4.2, -2.3], [-3.9, 2.4], [0.3, 2.3]])

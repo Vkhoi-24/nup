@@ -9,9 +9,11 @@ import { mix, detail } from './kit.js'
 import { U, vcMat, setFine } from './mat.js'
 import { LOOK } from './look.js'
 import { FLOOR, floorMap, ceilTex, windowTex, gardenTex, blobTex, labelTex, posterTex, skyTex, waterTex, foamTex, aoTex } from './tex.js'
+import { short } from '../ui/names.js'
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), E3 = new THREE.Euler()
-const PI = Math.PI
+const fadeCone = (g, L) => { const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.fill(Math.pow(Math.max(0, 1 - Math.abs(p.getZ(i)) / L), 1.5), i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g } // luồng đèn pin mờ dần về cuối
+const PI = Math.PI, MOON = new THREE.Color('#8fa6e8')
 // điểm phát sáng của đồ trang trí, để vẽ quầng sáng
 const GLOW = { pendant: [[0, -0.97, 0, 0.9]], garland: Array.from({ length: 7 }, (_, i) => [-4.2 + i * 1.4, -Math.sin(((i + 0.5) / 7) * PI) * 0.45 - 0.18, 0, 1.5]), stringlight: Array.from({ length: 18 }, (_, i) => [-4.25 + i * 0.5, -0.2, 0, 0.42]), highbay: [[0, -1.05, 0, 1.6]], mirror: [[0, 0.46, 0.08, 0.7]], facade: [[-1, 1.1, 0.5, 2.6], [1, 1.1, 0.5, 2.6]] }
 
@@ -31,7 +33,9 @@ export class View {
     Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 20, bottom: -20, near: 2, far: 62 })
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.025; sun.shadow.radius = 3
     this.scene.add(this.hemi, sun, sun.target)
-    this.torch = new THREE.SpotLight('#fff3d2', 0, 17, 0.46, 0.55, 1.2); this.torch.position.set(0.15, -0.1, 0); this.torch.target.position.set(0, -0.05, -1); this.cam.add(this.torch, this.torch.target)
+    this.mates = [0, 1].map(() => { const l = new THREE.SpotLight('#fff0cc', 0, 24, 0.44, 0.5, 1.1); l.visible = false; this.scene.add(l, l.target); return l }) // đèn pin của thợ săn khác
+    this.torch = new THREE.SpotLight('#fff0cc', 0, 30, 0.43, 0.5, 1.05); this.torch.position.set(0.16, -0.12, -0.75); this.torch.target.position.set(0, -0.05, -6); // đặt trước nòng súng để súng không bị chính đèn làm lóa
+    this.cam.add(this.torch, this.torch.target)
     r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false
     this.mat = vcMat(); this.wallMat = vcMat({ wall: true })
     this.world = new THREE.Group(); this.scene.add(this.world)
@@ -48,7 +52,7 @@ export class View {
   // ---- chất lượng ----
   setQuality(q) { this.pick = q; this.scale = 1; this.cap = 1; this.level({ low: 0, med: 2, high: 3 }[q] ?? (this.phone ? 1 : 3)) }
   level(l) {
-    this.lv = l
+    this.lv = l; for (const m of this.mates) m.visible = l >= 2
     detail.q = l >= 2 ? 1 : 0.7
     const sh = l >= 1, sz = l >= 3 ? 2048 : l === 2 ? 1536 : 1024
     setFine(this.mat, l >= 2); setFine(this.wallMat, l >= 2)
@@ -89,7 +93,7 @@ export class View {
   }
   // cảnh bên ngoài hàng rào: [loại, x, y, z, yaw, v], loại có dấu * là nội thất dùng làm cảnh
   around(map) {
-    if (map._out) return map._out
+    if (map._out) return map._out // dùng lại giữa các lần dựng
     const L = LOOK[map.th], out = (map._out = []), R = rng(map.seed ^ 99), hx = map.W / 2, hz = map.D / 2
     const sky = s => map.walls.filter(w => w.kind === 'edge' && w.side === s), ring = (s, gap, step, fn) => { for (const w of sky(s)) { const vert = s === 'e' || s === 'w', a = vert ? w.z0 : w.x0, b = vert ? w.z1 : w.x1; for (let p = a + step / 2; p < b; p += step) fn(s === 'w' ? -hx - gap : s === 'e' ? hx + gap : p, s === 'n' ? -hz - gap : s === 's' ? hz + gap : p, { n: 0, s: PI, w: PI / 2, e: -PI / 2 }[s]) } }
     if (L.edge === 'facade') { let i = R.int(3); for (const s of 'nsew') { const n = Math.round((s === 'n' || s === 's' ? map.W : map.D) / 4); for (let j = 0; j < n; j++) { const p = (j + 0.5 - n / 2) * 4; out.push(['facade', s === 'w' ? -hx - 0.55 : s === 'e' ? hx + 0.55 : p, 0, s === 'n' ? -hz - 0.55 : s === 's' ? hz + 0.55 : p, { n: 0, s: PI, w: PI / 2, e: -PI / 2 }[s], i++]) } } }
@@ -102,6 +106,7 @@ export class View {
   }
   buildMap(map) {
     if (this.map === map) return
+    Object.assign(this.sun.shadow.camera, { left: -map.W / 2 - 3, right: map.W / 2 + 3, top: map.D / 2 + 5, bottom: -map.D / 2 - 5, far: 74 }); this.sun.shadow.camera.updateProjectionMatrix()
     this.map = map
     const L = (this.look = LOOK[map.th]), list = this.geos(map), geo = new Map()
     for (const [k, f] of list) geo.set(k, f())
@@ -185,7 +190,7 @@ export class View {
         k.flat(vert ? 0.07 : sx, 0.04, vert ? sz : 0.07, fr, [cx, 2.32, cz])
       } else if (w.kind === 'wall') { for (const s of [-1, 1]) face(w, vert, s, zone(cx + (vert ? s * 0.4 : 0), cz + (vert ? 0 : s * 0.4))) }
       else if (w.kind === 'outer') { const s = w.side === 'n' || w.side === 'w' ? 1 : -1; face(w, vert, s, zone(clamp(cx + (vert ? s * 0.6 : 0), -W / 2, W / 2), clamp(cz + (vert ? 0 : s * 0.6), -D / 2, D / 2))); wins.push([w, vert, s, len, cx, cz]) }
-      else if (w.kind === 'hedge' || w.kind === 'fence') this.hedge(k, w, vert, len, cx, cz, w.h, w.kind, R)
+      else if (w.kind === 'hedge' || w.kind === 'fence' || w.kind === 'bamboo') this.hedge(k, w, vert, len, cx, cz, w.h, w.kind, R)
       else if (w.kind === 'edge') { if (L.edge === 'hedge') this.hedge(k, w, vert, len, cx, cz, 1.9, 'hedge', R); else if (L.edge === 'fence') this.hedge(k, w, vert, len, cx, cz, 1.7, 'fence', R); else if (L.edge === 'beach') this.hedge(k, w, vert, len, cx, cz, w.side === 'n' ? 0.75 : 1.3, w.side === 'n' ? 'rope' : 'bamboo', R) }
     }
     // cửa sổ và áp phích
@@ -224,7 +229,7 @@ export class View {
       k.flat(h * t.userData.ar + 0.06, h + 0.06, 0.05, mix(L.sign, '#000000', 0.25), [q[0], y, q[1]]); if (z.sky) k.m('wood').cyl(0.035, 0.045, y, C.wood2, [q[0], y / 2, q[1]], null, 8).m(); if (!z.sky) for (const s of [-1, 1]) k.flat(0.012, H - y, 0.012, C.char, [z.x + s * 0.5, (H + y) / 2, z.z])
     }
     // mái hiên nơi trong nhà giáp ngoài trời
-    for (const z of map.zones) if (!z.sky) for (const o of map.zones) if (o.sky) { const dx = o.x - z.x, dz = o.z - z.z; if (Math.abs(dz) > 1 && Math.abs(dx) < 1) { const s = Math.sign(dz), q = z.z + (s * z.d) / 2; k.m('wood').flat(z.w, 0.4, 0.14, L.trim === '#f7f3ea' ? '#b5523c' : '#5b4030', [z.x, H + 0.05, q + s * 0.62]).flat(z.w, 0.08, 0.7, '#8a6a4c', [z.x, H - 0.02, q + s * 0.32]).m() } }
+    for (const o of map.eaves) { const L2 = o.hi - o.lo, m = (o.lo + o.hi) / 2, roof = L.trim === '#f7f3ea' ? '#b5523c' : '#5b4030', at = (q, y) => (o.vert ? [o.c + o.s * -q, y, m] : [m, y, o.c + o.s * -q]), b = (h, t, c, q, y) => k.flat(o.vert ? t : L2, h, o.vert ? L2 : t, c, at(q, y)); k.m('wood'); b(0.4, 0.14, roof, 0.62, H + 0.05); b(0.08, 0.7, '#8a6a4c', 0.32, H - 0.02); k.m() }
     const sh = (kit, mat, cast = true) => { if (kit.g.length) { const m = add(new THREE.Mesh(mergeGeometries(kit.g), mat)); m.castShadow = cast; m.receiveShadow = true } }
     sh(wk, this.wallMat); sh(k, this.mat, !!map.sky || map.zones.some(z => z.sky))
     if (gk.g.length) { this.gm = this.gm || new THREE.MeshStandardMaterial({ color: '#cfe8ef', transparent: true, opacity: 0.17, roughness: 0.06, metalness: 0, depthWrite: false }); add(new THREE.Mesh(mergeGeometries(gk.g), this.gm)).renderOrder = 3 }
@@ -242,15 +247,16 @@ export class View {
   gap(map, z) { let b = [z.x, z.z], bs = 99; for (let x = -z.w / 2 + 0.6; x < z.w / 2; x += 0.5) for (let y = -z.d / 2 + 0.6; y < z.d / 2; y += 0.5) { const d = Math.hypot(x, y), X = z.x + x, Y = z.z + y; if (d < bs && map.world.free(X, 0, Y, 0.35, 2.9)) { bs = d; b = [X, Y] } } return b }
   hedge(k, w, vert, len, cx, cz, h, kind, R) {
     const at = (o, y, s = 0) => [cx + (vert ? s : o), y, cz + (vert ? o : s)], b = (a, hh, t, c, o, y, s) => k.box(vert ? t : a, hh, vert ? a : t, c, at(o, y, s), null, 0.012)
-    if (kind === 'hedge') { const n = Math.round(len / 0.42); k.m('leaf'); b(len, h - 0.1, 0.42, C.leaf3, 0, h / 2, 0); for (let i = 0; i < n; i++) for (const y of [h * 0.28, h * 0.66, h * 0.97]) k.sph(0.3, V3(R, C.leaf, C.leaf3, C.leaf2, C.leaf), at(-len / 2 + (i + 0.5) * (len / n), y + R.range(-0.08, 0.08), R.range(-0.07, 0.07)), [1.05, 0.85, 1], 6); k.m('paper'); b(len, 0.16, 0.62, '#b9ab95', 0, 0.08, 0); k.m() }
-    else if (kind === 'fence') { const n = Math.round(len / 0.2); for (let i = 0; i < n; i++) b(0.13, h - 0.12, 0.03, i % 5 ? '#f3ede0' : '#e9e1d0', -len / 2 + (i + 0.5) * (len / n), h / 2 + 0.04, 0); for (const y of [0.35, h - 0.3]) b(len, 0.08, 0.06, '#e2d8c4', 0, y, 0.03); const m = Math.round(len / 2.4); for (let i = 0; i <= m; i++) b(0.14, h + 0.12, 0.14, '#f7f2e6', -len / 2 + (i * len) / m, h / 2, 0); k.m('leaf'); for (let i = 0; i < len / 0.6; i++) k.sph(0.26, V3(R, C.leaf, C.leaf2, C.leaf3), at(-len / 2 + i * 0.6 + R.range(-0.2, 0.2), 0.16, (cx + cz < 0 ? 1 : -1) * 0.18), [1.1, 0.9, 0.8], 6); k.m() }
-    else if (kind === 'bamboo') { k.m('wood'); const n = Math.round(len / 0.13); for (let i = 0; i < n; i++) k.cyl(0.055, 0.055, h + R.range(-0.06, 0.06), i % 3 ? C.bamboo : C.bamboo2, at(-len / 2 + (i + 0.5) * (len / n), h / 2, 0), null, 6); for (const y of [0.3, h - 0.25]) b(len, 0.05, 0.13, C.dark, 0, y, 0); k.m() }
-    else if (kind === 'rope') { const n = Math.round(len / 2); k.m('wood'); for (let i = 0; i <= n; i++) k.cyl(0.05, 0.06, h + 0.25, C.wood2, at(-len / 2 + (i * len) / n, h / 2, 0), null, 8); k.m('cloth'); for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const o = -len / 2 + ((i + (j + 0.5) / 6) * len) / n, y = h - Math.sin(((j + 0.5) / 6) * PI) * 0.16; k.sph(0.032, C.white, at(o, y, 0), vert ? [1, 1, 5.4] : [5.4, 1, 1], 5) } k.m() }
+    if (kind === 'hedge') { const n = Math.max(1, Math.round(len / 0.42)); k.m('leaf'); b(len, h - 0.1, 0.42, C.leaf3, 0, h / 2, 0); for (let i = 0; i < n; i++) for (const y of [h * 0.28, h * 0.66, h * 0.97]) k.sph(0.3, V3(R, C.leaf, C.leaf3, C.leaf2, C.leaf), at(-len / 2 + (i + 0.5) * (len / n), y + R.range(-0.08, 0.08), R.range(-0.07, 0.07)), [1.05, 0.85, 1], 6); k.m('paper'); b(len, 0.16, 0.62, '#b9ab95', 0, 0.08, 0); k.m() }
+    else if (kind === 'fence') { const n = Math.max(1, Math.round(len / 0.2)); for (let i = 0; i < n; i++) b(0.13, h - 0.12, 0.03, i % 5 ? '#f3ede0' : '#e9e1d0', -len / 2 + (i + 0.5) * (len / n), h / 2 + 0.04, 0); for (const y of [0.35, h - 0.3]) b(len, 0.08, 0.06, '#e2d8c4', 0, y, 0.03); const m = Math.max(1, Math.round(len / 2.4)); for (let i = 0; i <= m; i++) b(0.14, h + 0.12, 0.14, '#f7f2e6', -len / 2 + (i * len) / m, h / 2, 0); k.m('leaf'); for (let i = 0; i < len / 0.6; i++) k.sph(0.26, V3(R, C.leaf, C.leaf2, C.leaf3), at(-len / 2 + i * 0.6 + R.range(-0.2, 0.2), 0.16, (cx + cz < 0 ? 1 : -1) * 0.18), [1.1, 0.9, 0.8], 6); k.m() }
+    else if (kind === 'bamboo') { k.m('wood'); const n = Math.max(1, Math.round(len / 0.13)); for (let i = 0; i < n; i++) k.cyl(0.055, 0.055, h + R.range(-0.06, 0.06), i % 3 ? C.bamboo : C.bamboo2, at(-len / 2 + (i + 0.5) * (len / n), h / 2, 0), null, 6); for (const y of [0.3, h - 0.25]) b(len, 0.05, 0.13, C.dark, 0, y, 0); k.m() }
+    else if (kind === 'rope') { const n = Math.max(1, Math.round(len / 2)); k.m('wood'); for (let i = 0; i <= n; i++) k.cyl(0.05, 0.06, h + 0.25, C.wood2, at(-len / 2 + (i * len) / n, h / 2, 0), null, 8); k.m('cloth'); for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const o = -len / 2 + ((i + (j + 0.5) / 6) * len) / n, y = h - Math.sin(((j + 0.5) / 6) * PI) * 0.16; k.sph(0.032, C.white, at(o, y, 0), vert ? [1, 1, 5.4] : [5.4, 1, 1], 5) } k.m() }
   }
   lights(map, L, glow) {
     const s = this.scene, sky = L.sky
     this.hemi.color.set(L.hemi[0]); this.hemi.groundColor.set(L.hemi[1]); this.sun.color.set(L.sun[0]); this.sun.position.set(...L.sun[2])
     s.fog = L.fog ? new THREE.Fog(...L.fog) : sky ? new THREE.Fog('#dcebf0', 45, 150) : null
+    this.fogC = s.fog && s.fog.color.clone()
     if (sky) {
       const t = skyTex(sky); t.mapping = THREE.EquirectangularReflectionMapping
       if (!this.envs[sky]) this.envs[sky] = this.pm.fromEquirectangular(t).texture
@@ -262,23 +268,29 @@ export class View {
       const g = new THREE.BufferGeometry(), n = glow.length, P = new Float32Array(n * 3); glow.forEach((q, i) => P.set(q.slice(0, 3), i * 3)); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('gs', new THREE.BufferAttribute(new Float32Array(glow.map(q => q[3])), 1))
       this.hm = this.hm || (() => { const m = new THREE.PointsMaterial({ map: blobTex(), size: 1, transparent: true, opacity: 0.3, color: '#ffc777', blending: THREE.AdditiveBlending, depthWrite: false, fog: false }); m.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('uniform float size;', 'uniform float size;attribute float gs;').replace('gl_PointSize = size;', 'gl_PointSize = size*gs;') }; return m })()
       this.halo = new THREE.Points(g, this.hm); this.halo.frustumCulled = false; this.halo.renderOrder = 4; this.world.add(this.halo)
-      this.hm.opacity = map.th === 'tet' ? 0.36 : 0.17
+      this.hmo = map.th === 'tet' ? 0.36 : 0.17
     }
     this.applyDark(true)
   }
-  // cúp điện: darkTo = 1 thì tối dần
+  // cúp điện: darkTo = 1 thì tối dần. Thợ săn gần như không thấy gì ngoài luồng đèn pin, người trốn còn chút ánh trăng để canh
   applyDark(force) {
     const d = this.dark, b = this.base
-    if (!b || (!force && Math.abs(this.darkTo - d) < 0.002 && d === this.lastDark)) return
-    this.lastDark = d
-    this.hemi.intensity = b.hemi * (1 - d * 0.62); this.sun.intensity = b.sun * (1 - d * 0.94); this.scene.environmentIntensity = b.env * (1 - d * 0.8); this.scene.backgroundIntensity = 1 - d * 0.75
-    this.r.toneMappingExposure = b.exp * (1 - d * 0.5)
-    U.uGlow.value = (this.look.glow || 1) * (1 + d * 0.6)
-    this.cm && this.cm.color.set('#f6f3ec').multiplyScalar(1 - d * 0.8); this.lm.color.set(this.look.lamp || '#fffdf4').multiplyScalar(1 - d * 0.93)
-    this.cw && this.cw.color.set({ beam: '#efe6d6', truss: '#56616a', plain: '#f8f4ec' }[this.look.ceil] || '#f6f3ec').multiplyScalar(1 - d * 0.8)
-    if (this.wmats) for (const m of Object.values(this.wmats)) m.color.setScalar(1 - d * 0.35)
+    if (!b || (!force && Math.abs(this.darkTo - d) < 0.002 && d === this.lastDark && this.torchOn === this.lastTorch)) return
+    this.lastDark = d; this.lastTorch = this.torchOn
+    const low = this.torchOn ? 0.012 : 0.05, f = 1 - d * (1 - low), L = this.look
+    this.hemi.intensity = b.hemi * f; this.hemi.color.set(L.hemi[0]).lerp(MOON, d * 0.85); this.sun.intensity = b.sun * (1 - d); this.scene.environmentIntensity = b.env * f; this.scene.backgroundIntensity = 1 - d * 0.97
+    this.r.toneMappingExposure = b.exp
+    U.uGlow.value = (L.glow || 1) * (1 - d * 0.88)
+    if (this.scene.fog) this.scene.fog.color.copy(this.fogC).multiplyScalar(1 - d * 0.97)
+    this.cm && this.cm.color.set('#f6f3ec').multiplyScalar(1 - d * 0.985); this.lm.color.set(L.lamp || '#fffdf4').multiplyScalar(1 - d * 0.99)
+    this.cw && this.cw.color.set({ beam: '#efe6d6', truss: '#56616a', plain: '#f8f4ec' }[L.ceil] || '#f6f3ec').multiplyScalar(1 - d * 0.985)
+    if (this.wmats) for (const m of Object.values(this.wmats)) m.color.setScalar(1 - d * 0.955)
+    for (const m of this.signs || []) m.color.setScalar(1 - d * 0.86)
+    if (this.hm) this.hm.opacity = this.hmo * (1 - d)
+    if (this.water) this.water.foam.material.color.setScalar(1 - d * 0.96)
+    if (!L.sky && this.bgc) this.bgc.set(L.out).multiplyScalar(1 - d * 0.97)
   }
-  sign(t) { if (!t.userData.mat) t.userData.mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }); return t.userData.mat }
+  sign(t) { if (!t.userData.mat) { t.userData.mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false }); (this.signs = this.signs || []).push(t.userData.mat) } return t.userData.mat }
 
   // ---- người chơi ----
   person(s) {
@@ -292,8 +304,8 @@ export class View {
     o.la = mk(limbGeo('arm', c), [-0.255, 0.79, 0]); o.ra = mk(limbGeo('arm', c), [0.255, 0.79, 0])
     o.ll = mk(limbGeo('leg', c), [-0.1, 0.37, 0]); o.rl = mk(limbGeo('leg', c), [0.1, 0.37, 0])
     o.parts = [o.body, o.la, o.ra, o.ll, o.rl]
-    if (hunter) { const u = new THREE.Mesh(gunGeo(), this.mat); u.position.set(0, -0.3, 0.1); u.rotation.x = PI / 2; o.ra.add(u); this.coneM = this.coneM || new THREE.MeshBasicMaterial({ color: '#fff0c0', transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); this.coneG = this.coneG || new THREE.ConeGeometry(1.5, 5, 20, 1, true).translate(0, -2.5, 0).rotateX(-PI / 2); o.cone = new THREE.Mesh(this.coneG, this.coneM); o.cone.position.set(0.2, 1.05, 0.3); o.cone.visible = false; g.add(o.cone) }
-    const t = labelTex(s.name || ' ', { size: 38, bg: hunter ? '#d83a34' : 'rgba(39,50,63,.82)', color: '#fff', pad: 16 })
+    if (hunter) { const u = new THREE.Mesh(gunGeo(), this.mat); u.position.set(0, -0.3, 0.1); u.rotation.x = PI / 2; o.ra.add(u); this.coneM = this.coneM || new THREE.MeshBasicMaterial({ color: '#fff0c0', vertexColors: true, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); this.coneG = this.coneG || fadeCone(new THREE.ConeGeometry(1.7, 6, 28, 6, true).translate(0, -3, 0).rotateX(-PI / 2), 6); o.cone = new THREE.Mesh(this.coneG, this.coneM); o.cone.position.set(0.2, 1.05, 0.3); o.cone.visible = false; g.add(o.cone) }
+    const t = labelTex(short(s.name, 18) || ' ', { size: 38, bg: hunter ? '#d83a34' : 'rgba(39,50,63,.82)', color: '#fff', pad: 16 })
     o.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: true })); o.tag.scale.set(0.17 * t.userData.ar, 0.17, 1); o.tag.position.y = 1.78; g.add(o.tag)
     this.scene.add(g); this.people.set(s.n, o)
     return o
@@ -339,6 +351,10 @@ export class View {
         }
       }
     }
+    if (this.dark > 0.05 || this.lit) {
+      const c = this.cam.position, hs = states.filter(s => s.role === 'hunter' && !(me && s.n === me.n)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)); this.lit = this.dark > 0.05
+      this.mates.forEach((l, i) => { const h = hs[i]; l.intensity = h && this.lit ? this.dark * 55 : 0; if (h) { const p = h.pitch || 0; l.position.set(h.x + Math.sin(h.yaw) * 0.35, h.y + 1.15, h.z + Math.cos(h.yaw) * 0.35); l.target.position.set(h.x + Math.sin(h.yaw) * 5, h.y + 1.15 + Math.tan(p) * 5, h.z + Math.cos(h.yaw) * 5) } })
+    }
     for (const d of decoys) { const n = 'd' + d[0], g = this.ghost(n); live.add(n); if (g.done || !this.setForm(g, d[5])) continue; g.done = true; this.batch.setMatrixAt(g.id, M.compose(P3.set(d[1], d[2], d[3]), Q.setFromAxisAngle(UP, d[4]), S1)); this.batch.setVisibleAt(g.id, true); moved = true }
     for (const d of decoys) { const p = PROPS[formType(d[5])]; this.blob(bi++, d[1], d[2], d[3], p.w, p.d, d[4]) }
     for (const [n, o] of this.people) if (!live.has(n)) { this.scene.remove(o.g); this.people.delete(n) }
@@ -383,6 +399,7 @@ export class View {
   }
   text(x, y, z, str, color, size = 0.34) {
     const t = labelTex(str, { size: 60, weight: 900, color, stroke: '#fffdf6', pad: 20 }), m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, toneMapped: false }))
+    size *= Math.min(1, Math.max(0.3, this.cam.position.distanceTo(P3.set(x, y, z)) / 4.5)) // sát mặt thì thu nhỏ, không che màn hình
     m.scale.set(size * t.userData.ar, size, 1); m.position.set(x, y, z); m.renderOrder = 9; m.userData = { t: 0, y, s: size, ar: t.userData.ar }
     this.scene.add(m); this.texts.push(m)
   }
@@ -405,7 +422,7 @@ export class View {
     this.tick++
     U.uT.value += dt
     if (this.dark !== this.darkTo) { this.dark = Math.abs(this.darkTo - this.dark) < 0.01 ? this.darkTo : lerp(this.dark, this.darkTo, 1 - Math.exp(-dt * 7)); this.applyDark() }
-    this.torch.intensity = this.dark > 0.05 && this.torchOn ? this.dark * 95 : 0
+    this.torch.intensity = this.dark > 0.05 && this.torchOn ? this.dark * 70 : 0
     if (this.water) { const t = U.uT.value, w = this.water; w.wt.offset.set(t * 0.012, t * 0.02); w.foam.position.z = w.z + Math.sin(t * 0.7) * 0.42; w.foam.material.opacity = 0.75 + Math.sin(t * 0.7 + 1.2) * 0.25; w.fm.offset.x = t * 0.004 }
     this.pf = this.pf.filter(p => (p.t += dt) < p.L)
     for (const p of this.pf) { const f = Math.pow(0.94, dt * 60); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= f; p.vz *= f; p.vy *= f; const k = Math.pow(Math.sin((p.t / p.L) * PI), 0.7) * p.s; this.puffs.setMatrixAt(n, M.makeScale(k, k, k).setPosition(p.x, p.y, p.z)); this.puffs.setColorAt(n++, p.c) }

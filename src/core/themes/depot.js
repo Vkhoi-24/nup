@@ -1,8 +1,8 @@
 // Kho hàng: kệ cao, container chui vào được, bến xuất hàng
 import { tagList } from '../props.js'
 export const depot = {
-  id: 'depot', name: 'Kho hàng', H: 5, cols: [15, 14, 15], rows: [14, 14], start: 'dock', fill: 0.95, dense: 1.4, max: 230,
-  plan: R => { const k = R.shuffle(['racks', 'racks', 'dock', 'pack', 'yard', 'tool']); return [k.slice(0, 3), k.slice(3)] },
+  id: 'depot', name: 'Kho hàng', H: 5, cols: [15, 14, 14, 15], rows: [14, 14], start: 'dock', fill: 0.95, dense: 1.4, max: 175, shape: 't',
+  plan: R => { const k = R.shuffle(['racks', 'racks', 'racks', 'dock', 'pack', 'yard', 'tool', R.pick(['pack', 'yard', 'tool'])]); return [k.slice(0, 4), k.slice(4)] },
   zones: {
     racks: { name: 'Kệ cao tầng', gen(g, R) {
       for (const u of [-4.8, -1.6, 1.6, 4.8]) for (const v of [-3.4, 0, 3.4]) if (!R.chance(0.14)) g.f('rackhi', u, v, R.pick(['e', 'w']), { tag: 'rack' })

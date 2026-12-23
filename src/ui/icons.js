@@ -9,5 +9,8 @@ export const ICONS = {
   jump: s('<path d="M12 19V6M6.500 11L12 5.500 17.500 11"/>'),
   gun: s('<circle cx="12" cy="12" r="7"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'),
   morph: s('<path d="M4 8h9l-2.500-3M20 16h-9l2.500 3"/><circle cx="6" cy="16" r="2"/><rect x="16" y="6" width="4" height="4" rx=".8"/>'),
+  lock: s('<rect x="5" y="11" width="14" height="9" rx="2.200"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/>'),
+  eye: s('<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>'),
+  crown: s('<path d="M4 18h16l1-10-5 4-4-7-4 7-5-4z"/>'),
   check: s('<path d="M5 12.500l4.500 4.500L19 7.500"/>')
 }

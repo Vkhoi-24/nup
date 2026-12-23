@@ -1,13 +1,14 @@
 # Núp!
 
-Trốn tìm biến hình 3D cho 6-10 người. Mở link là chơi, không cài đặt, không cần máy chủ riêng.
+Trốn tìm biến hình 3D cho 4-10 người. Mở link là chơi, không cài đặt, không cần máy chủ riêng.
 
 ![Tám map trong game](docs/maps.jpg)
 
-- **8 map**: Văn phòng, Siêu thị mini, Cà phê sân vườn, Kho hàng, Chợ Tết, Trường học, Nhà phố, Bãi biển. Mỗi ván đổi một map, đồ đạc xáo trộn lại từ đầu.
+- **8 map**: Văn phòng, Siêu thị mini, Cà phê sân vườn, Kho hàng, Chợ Tết, Trường học, Nhà phố, Bãi biển. Mỗi map rộng khoảng 1.900 m², có hẻm gãy khúc và nhiều lối thông nhau. Mỗi ván đổi một map, phòng ốc và đồ đạc xáo trộn lại từ đầu.
 - **128 món đồ** để biến thành, mỗi món có 3 kiểu màu.
-- Người trốn có 25 giây để biến hình. Thợ săn có 150 giây để tìm. Ai bị bắt thì thành thợ săn.
+- Người trốn có 25 giây để biến hình. Thợ săn có 150 giây để tìm. Ai bị bắt thì thành thợ săn. 4-5 người có 1 thợ săn, 6-8 người có 2, 9-10 người có 3.
 - Một trận 4 ván mất khoảng 13 phút. Thiếu người thì bot vào thay, có 3 mức khó.
+- Phím `E` khóa đứng yên: lỡ chạm phím hay lăn chuột cũng không nhúc nhích, máy quay vẫn xoay. Phím `M` phóng to bản đồ.
 - Phím `` ` `` (dưới Esc) hiện bảng tính che màn hình. Điện thoại thì chạm 3 ngón tay.
 
 ## Luật thêm, chủ phòng bật tắt được
@@ -15,10 +16,12 @@ Trốn tìm biến hình 3D cho 6-10 người. Mở link là chơi, không cài 
 | Luật | Nội dung |
 |---|---|
 | Đổi đồ bắt buộc | Mỗi hình chỉ giữ được 30, 45 hoặc 60 giây. Tự đổi thì đồng hồ tính lại, để hết giờ thì máy chọn món ngẫu nhiên |
-| Mồi giả (F) | Để lại bản sao của mình. Thợ săn bắn trúng thì khựng 2 giây, chủ mồi được 25 điểm |
+| Mồi giả (F) | Để lại bản sao của mình. Thợ săn bắn trúng thì khựng, chủ mồi được 25 điểm |
 | Bom khói (G) | Che mắt thợ săn trong 7 mét khoảng 2,6 giây |
-| Máy dò (F, thợ săn) | Đếm số món đáng ngờ trong 10 mét, kể cả mồi giả |
-| Sự kiện bất ngờ | Mỗi ván một lần: cúp điện, tổng đổi đồ hoặc điểm danh |
+| Máy dò (F, thợ săn) | Đếm số món đáng ngờ trong 10-12 mét, kể cả mồi giả |
+| Sự kiện bất ngờ | Mỗi ván một lần: cúp điện (tối đen 15 giây, thợ săn phải soi đèn pin), tổng đổi đồ hoặc điểm danh |
+
+Nhịp dò của thợ săn và nhịp phát tiếng của người trốn tự chỉnh theo số người, để hai phe gần cân nhau ở mọi cỡ phòng. Hệ số nằm ở `AID` trong `src/core/game.js`.
 
 ## Đưa lên mạng bằng GitHub Pages
 

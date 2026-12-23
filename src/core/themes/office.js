@@ -138,8 +138,8 @@ const Z = {
 }
 
 export const office = {
-  id: 'office', name: 'Văn phòng', H: 3.2, cols: [14, 14, 14], rows: [10, 10, 10], pillar: true, start: 'lounge',
-  plan(R) { const k = R.shuffle(['work', 'work', R.pick(['work', 'training']), 'meeting', 'boss', 'pantry', 'storage', 'lounge', 'print']); return [k.slice(0, 3), k.slice(3, 6), k.slice(6)] },
+  id: 'office', name: 'Văn phòng', H: 3.2, cols: [14, 14, 14, 14], rows: [10, 10, 10], max: 171, pillar: true, start: 'lounge',
+  plan(R) { const k = R.shuffle(['work', 'work', 'work', 'training', 'meeting', 'boss', 'pantry', 'storage', 'lounge', 'print', R.pick(['meeting', 'training']), R.pick(['boss', 'storage', 'pantry'])]); return [k.slice(0, 4), k.slice(4, 8), k.slice(8)] },
   zones: {
     work: { name: 'Khu làm việc', gen: Z.work }, meeting: { name: 'Phòng họp', wall: 'glass', gen: Z.meeting }, boss: { name: 'Phòng giám đốc', wall: 'wall', gen: Z.boss },
     pantry: { name: 'Pantry', gen: Z.pantry }, storage: { name: 'Kho hồ sơ', wall: 'wall', gen: Z.storage }, lounge: { name: 'Lễ tân', gen: Z.lounge },

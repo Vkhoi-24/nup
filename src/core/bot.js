@@ -158,10 +158,10 @@ export class BotBrain {
   }
   // Ghi nhớ mọi món đồ trong tầm mắt. Món nào đang di chuyển hoặc mới xuất hiện ở chỗ đã xem thì đáng ngờ.
   scan(g, eye) {
-    const p = this.p, w = g.map.world, out = [], now = g.now, far = g.dk > 0 ? 6.5 : 13
+    const p = this.p, w = g.map.world, out = [], now = g.now, far = g.dk > 0 ? 8 : 13, cone = g.dk > 0 ? 0.45 : 0.85 // mất điện: chỉ thấy trong luồng đèn pin
     const view = (x, y, z, h) => {
       const dx = x - eye[0], dz = z - eye[2], d = Math.hypot(dx, dz)
-      if (d > far || (d > 1.2 && Math.abs(wrapPi(Math.atan2(dx, dz) - p.yaw)) > 0.85)) return -1
+      if (d > far || (d > 1.2 && Math.abs(wrapPi(Math.atan2(dx, dz) - p.yaw)) > cone)) return -1
       return w.sees(eye[0], eye[1], eye[2], x, y + h * 0.6, z) ? d : -1
     }
     const note = (x, y, z, t, c, d, moving, human) => {

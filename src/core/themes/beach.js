@@ -1,8 +1,8 @@
 // Khu nghỉ dưỡng ven biển: bãi cát, bến thuyền, hồ bơi, quầy tre
 import { tagList } from '../props.js'
 export const beach = {
-  id: 'beach', name: 'Bãi biển', H: 4.5, cols: [14, 14, 14], rows: [10, 10, 10], start: 'lobby', fill: 1.1, dense: 2, max: 225,
-  plan: R => [R.shuffle(['sand', 'boats', 'sand']), R.shuffle(['tiki', 'pool', 'lounge']), R.shuffle(['cabana', 'lobby', 'palms'])],
+  id: 'beach', name: 'Bãi biển', H: 4.5, cols: [14, 14, 14, 14], rows: [10, 10, 10], start: 'lobby', fill: 1.1, dense: 2, aid: -0.4, max: 170,
+  plan: R => [R.shuffle(['sand', 'boats', 'sand', R.pick(['sand', 'boats'])]), R.shuffle(['tiki', 'pool', 'lounge', R.pick(['lounge', 'tiki', 'pool'])]), R.shuffle(['cabana', 'lobby', 'palms', R.pick(['cabana', 'palms'])])],
   zones: {
     sand: { name: 'Bãi tắm', sky: true, gen(g, R) {
       for (const [u, v] of [[-4.6, -1.6], [-0.6, -2.2], [3.8, -1.4], [-2.8, 2.2], [1.6, 2.4], [5.2, 2.6]]) if (!R.chance(0.1)) { const a = u + R.range(-0.5, 0.5), b = v + R.range(-0.4, 0.4); g.f('umb', a, b, 's'); for (const s of [-0.85, 0.85]) if (R.chance(0.7)) g.f('lounger', a + s, b, g.fz > 0 ? 'n' : 's', { tag: 'sandt' }); else g.s('sandf', a + s, b, 's', 0.9) }

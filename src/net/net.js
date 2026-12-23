@@ -11,7 +11,7 @@ export const BROKERS = opt('mqtt') ? opt('mqtt').split(',') : ['wss://broker.emq
 // Mọi máy dùng chung một danh sách cố định để chắc chắn gặp nhau
 const NOSTR = opt('nostr') ? opt('nostr').split(',') : [...new Set(['wss://nos.lol', 'wss://relay.damus.io', ...defaultRelayUrls.slice(0, 6)])]
 const P2P = opt('p2p') !== '0', RELAY = opt('relay') !== '0'
-const APP = 'nup-tron-tim-van-phong/v2'
+const APP = 'nup-tron-tim-van-phong/v3'
 
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 
@@ -47,7 +47,7 @@ export class Net {
   async relay() {
     const k = await crypto.subtle.digest('SHA-256', te.encode('nup|key|' + this.code))
     this.key = await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt'])
-    const topic = 'nup2/' + hex(await crypto.subtle.digest('SHA-256', te.encode('nup|topic|' + this.code))).slice(0, 28)
+    const topic = 'nup3/' + hex(await crypto.subtle.digest('SHA-256', te.encode('nup|topic|' + this.code))).slice(0, 28)
     if (this.closed) return
     this.relays = BROKERS.map(u => new Mqtt(u, topic, (b, m) => this.relayIn(b, m), m => { if (m.up) this.on.hello && this.on.hello(d => this.pub([m], '*', d)) }))
   }
@@ -100,7 +100,7 @@ export async function probe(report) {
   const rows = []
   const add = r => { rows.push(r); report(rows.slice()) }
   const tcp = BROKERS.map(u => new Promise(res => {
-    const m = new Mqtt(u, 'nup2/probe' + Math.random().toString(36).slice(2), () => {}, x => { if (x.up) fin(true, x.ms) })
+    const m = new Mqtt(u, 'nup3/probe' + Math.random().toString(36).slice(2), () => {}, x => { if (x.up) fin(true, x.ms) })
     const t = setTimeout(() => fin(false), 8000)
     const fin = (ok, ms) => { clearTimeout(t); m.close(); add({ kind: 'relay', name: new URL(u).hostname, ok, ms }); res(ok) }
   }))

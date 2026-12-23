@@ -1,16 +1,21 @@
 // Luật chơi. Chỉ chạy trên máy chủ phòng, các máy khác nhận kết quả.
 import { makeMap } from './map.js'
-import { THEME_IDS } from './themes/index.js'
+import { THEME_IDS, THEMES } from './themes/index.js'
 import { PROPS, VARIANTS, bodyDims, formOf, formType, HUMAN } from './props.js'
 import { clamp } from './rng.js'
 import { BotBrain } from './bot.js'
 
 export const RULES = {
-  min: 6, max: 10, rounds: 4, hide: 25, hunt: 150, result: 15,
-  taunt: 30, tauntEnd: 12, endgame: 30, swap: 45, smokeR: 7, smokeT: 2.6, radarR: 10, radarGap: 22, radarSolo: 12, dark: 12, warn: 3, fool: 25, wrongStun: 2, caughtStun: 3, shotGap: 0.55, tauntGap: 8,
+  min: 4, max: 10, rounds: 4, hide: 25, hunt: 150, result: 15,
+  swap: 45, smokeR: 7, smokeT: 2.6, dark: 15, warn: 3, fool: 25, caughtStun: 3, shotGap: 0.55, tauntGap: 8,
   speed: { human: 4.7, hunter: 5.2, prop: 4.2 }, jump: 6.4, gravity: 18, reach: 26
 }
-export const huntersFor = n => (n >= 6 ? 2 : 1)
+export const huntersFor = n => (n >= 9 ? 3 : n >= 6 ? 2 : 1)
+// Bù trừ theo cỡ phòng, chỉnh bằng mô phỏng để hai phe gần 50/50. Dương là giúp thợ săn (phòng 4-5 người chỉ có một thợ săn):
+// dò nhanh và rộng hơn, khựng ngắn hơn, người trốn kêu dày hơn. Âm là giúp người trốn, vì phòng đông thì số thợ săn tăng rất nhanh.
+const AID = { 4: 0.85, 5: 1, 6: 0.12, 7: 0.25, 8: 0.3, 9: -0.25, 10: -0.25 }
+export const aidFor = n => AID[clamp(n, 4, 10)]
+export const tune = a => ({ taunt: 28 * (1 - 0.42 * a), tauntEnd: 11 - 3 * a, endgame: 30 + 20 * a, radarGap: 20 - 11 * a, radarR: 10 + 2 * a, wrongStun: 2 - 0.7 * a })
 export const EVENTS = { dark: 'Cúp điện', swap: 'Tổng đổi đồ', roll: 'Điểm danh' }
 const BOTS = ['Chị Kế Toán', 'Anh IT', 'Cô Lao Công', 'Em Thực Tập', 'Bác Bảo Vệ', 'Chị Nhân Sự', 'Anh Sale', 'Sếp Phó', 'Bạn Lễ Tân', 'Anh Kho']
 
@@ -25,12 +30,13 @@ export function swapForm(map, form, high) {
 export class Game {
   constructor(emit) {
     this.emit = emit || (() => {})
-    this.set = { rounds: RULES.rounds, fill: RULES.min, hunt: RULES.hunt, swap: RULES.swap, skill: true, event: true, lv: 1, maps: [...THEME_IDS] }
+    this.set = { rounds: RULES.rounds, fill: 6, hunt: RULES.hunt, swap: RULES.swap, skill: true, event: true, lv: 1, maps: [...THEME_IDS] }
     this.players = new Map()
     this.phase = 'lobby'; this.t = 0; this.round = 0; this.seed = 1; this.order = 0; this.rev = 0
     this.map = null; this.result = null; this.gone = new Map()
-    this.th = 'office'; this.nx = null; this.bag = []; this.decoys = []; this.dn = 0; this.ev = null; this.dk = 0
+    this.th = 'office'; this.nx = null; this.bag = []; this.decoys = []; this.dn = 0; this.ev = null; this.dk = 0; this.setAid(0)
   }
+  setAid(a) { this.aid = +a.toFixed(2); this.k = tune(this.aid) }
   get list() { return [...this.players.values()] }
   count(role) { let n = 0; for (const p of this.players.values()) if (p.role === role) n++; return n }
   touch() { this.rev++ }
@@ -94,6 +100,7 @@ export class Game {
     this.result = null; this.decoys = []; this.dk = 0
     this.ev = this.set.event ? { k: ['dark', 'swap', 'roll'][(Math.random() * 3) | 0], at: this.set.hunt * (0.34 + Math.random() * 0.3), w: 0 } : null
     const all = this.list, k = huntersFor(all.length)
+    this.setAid(aidFor(all.length) + (THEMES[this.th].aid || 0))
     // ai ít làm thợ săn nhất thì tới lượt, ưu tiên người thật
     const pick = all.map(p => [p.hc + (p.bot ? 0.12 : 0) + Math.random() * 0.8, p]).sort((a, b) => a[0] - b[0]).slice(0, k).map(e => e[1])
     let h = 0, d = 0
@@ -103,7 +110,7 @@ export class Game {
       if (p.first) p.hc++
       p.sp = p.first ? this.map.hunterSpawn[h++ % 4] : this.map.hiderSpawn[d++ % 10]
       p.rs = 0; p.got = 0; p.stun = 0; p.cd = 0; p.tc = 0; p.alive = 0; p.caughtAt = 0
-      p.nt = RULES.taunt * (0.6 + Math.random() * 0.8)
+      p.nt = this.k.taunt * (0.6 + Math.random() * 0.8)
       p.ch = this.set.skill ? [1, 1] : [0, 0]; p.sw = this.set.swap; p.blind = 0; p.rdc = 4
       this.spawn(p)
       if (p.brain) p.brain.reset(this)
@@ -157,10 +164,10 @@ export class Game {
   }
   radar(p) { // đếm người trốn quanh thợ săn, mồi giả cũng bị đếm
     if (!this.set.skill || this.phase !== 'hunt' || p.role !== 'hunter' || p.rdc > 0 || p.stun > 0) return
-    p.rdc = this.count('hunter') === 1 ? RULES.radarSolo : RULES.radarGap // một mình săn thì máy dò hồi nhanh hơn
-    const near = (x, z) => Math.hypot(x - p.x, z - p.z) < RULES.radarR
+    p.rdc = this.k.radarGap
+    const near = (x, z) => Math.hypot(x - p.x, z - p.z) < this.k.radarR
     const q = this.list.filter(o => o.role === 'hider' && near(o.x, o.z)), c = q.length + this.decoys.filter(d => near(d[1], d[3])).length
-    this.emit({ e: 'radar', n: p.n, x: p.x, y: p.y, z: p.z, c, q: q.map(o => o.n) })
+    this.emit({ e: 'radar', n: p.n, x: p.x, y: p.y, z: p.z, r: this.k.radarR, c, q: q.map(o => o.n) })
     if (p.brain) p.brain.heat = { x: p.x, z: p.z, c, t: 18 }
     this.touch()
   }
@@ -173,8 +180,8 @@ export class Game {
       if (q && q.role === 'hider' && Math.hypot(q.x - a.end[0], q.z - a.end[2]) < 2.5) { res = 'hit'; who = q }
     } else if (a.hit && a.hit[0] === 'd') { // trúng mồi giả: tính như bắn nhầm, chủ mồi được thưởng
       const i = this.decoys.findIndex(d => d[0] === +a.hit.slice(1))
-      if (i >= 0) { const o = this.list.find(q => q.n === this.decoys[i][6]); this.decoys.splice(i, 1); res = 'decoy'; p.stun = RULES.wrongStun; if (o && o !== p) { o.rs += RULES.fool; o.score += RULES.fool; o.s[3]++; who = o } }
-    } else if (a.hit && a.hit[0] === 'o') { res = 'wrong'; p.stun = RULES.wrongStun; p.s[0]++ }
+      if (i >= 0) { const o = this.list.find(q => q.n === this.decoys[i][6]); this.decoys.splice(i, 1); res = 'decoy'; p.stun = this.k.wrongStun; if (o && o !== p) { o.rs += RULES.fool; o.score += RULES.fool; o.s[3]++; who = o } }
+    } else if (a.hit && a.hit[0] === 'o') { res = 'wrong'; p.stun = this.k.wrongStun; p.s[0]++ }
     this.emit({ e: 'shot', n: p.n, end: a.end, res, o: a.hit && a.hit[0] === 'o' ? +a.hit.slice(1) : undefined, q: who && who.n })
     if (res === 'hit') {
       p.rs += 60; p.score += 60; p.got++; p.s[1]++
@@ -202,7 +209,7 @@ export class Game {
     this.emit({ e: 'event', k })
     if (k === 'dark') this.dk = RULES.dark
     for (const p of this.list) if (p.role === 'hider') {
-      if (k === 'roll') { this.taunt(p, false); p.nt = RULES.taunt * (0.8 + Math.random() * 0.4) }
+      if (k === 'roll') { this.taunt(p, false); p.nt = this.k.taunt * (0.8 + Math.random() * 0.4) }
       if (k === 'swap' && p.brain) p.brain.reform(this)
     }
     this.touch()
@@ -248,8 +255,8 @@ export class Game {
           p.rs += g; p.score += g; p.s[4] += dt
           if (this.set.swap && (p.sw -= dt) <= 0 && p.brain) p.brain.reform(this)
           p.nt -= dt
-          if (this.t < RULES.endgame && p.nt > RULES.tauntEnd) p.nt = RULES.tauntEnd * (0.3 + Math.random() * 0.7)
-          if (p.nt <= 0) { p.nt = (this.t < RULES.endgame ? RULES.tauntEnd : RULES.taunt) * (0.9 + Math.random() * 0.2); this.taunt(p, false) }
+          if (this.t < this.k.endgame && p.nt > this.k.tauntEnd) p.nt = this.k.tauntEnd * (0.3 + Math.random() * 0.7)
+          if (p.nt <= 0) { p.nt = (this.t < this.k.endgame ? this.k.tauntEnd : this.k.taunt) * (0.9 + Math.random() * 0.2); this.taunt(p, false) }
         }
       }
     }
@@ -272,7 +279,7 @@ export class Game {
   }
   full() {
     return {
-      ph: this.phase, t: this.t, rd: this.round, seed: this.seed, th: this.th, nx: this.nx, dc: this.decoys, dk: +this.dk.toFixed(1), ev: this.ev, set: this.set, res: this.result, ord: this.order, rev: this.rev,
+      ph: this.phase, t: this.t, rd: this.round, seed: this.seed, th: this.th, nx: this.nx, dc: this.decoys, dk: +this.dk.toFixed(1), ev: this.ev, aid: this.aid, set: this.set, res: this.result, ord: this.order, rev: this.rev,
       pl: this.list.map(p => ({ id: p.id, n: p.n, name: p.name, bot: p.bot, color: p.color, role: p.role, first: p.first, score: Math.round(p.score), rs: Math.round(p.rs), hc: p.hc, got: p.got, sp: p.sp, st: p.stun > 0 ? +p.stun.toFixed(1) : 0, form: p.form, ch: p.ch, bl: p.blind > 0 ? +p.blind.toFixed(1) : 0, rdc: Math.max(0, Math.round(p.rdc)), s: p.s.map(Math.round) }))
     }
   }
@@ -280,11 +287,12 @@ export class Game {
   static restore(full, states, emit) {
     const g = new Game(emit)
     Object.assign(g, { phase: full.ph, t: full.t, round: full.rd, seed: full.seed, set: full.set, result: full.res, order: full.ord, rev: full.rev + 1000, th: full.th, nx: full.nx, decoys: full.dc || [], dk: full.dk || 0, ev: full.ev })
+    g.setAid(full.aid || 0)
     g.dn = g.decoys.reduce((m, d) => Math.max(m, d[0]), 0)
     if (g.phase !== 'lobby') g.map = makeMap(g.seed, g.th)
     for (const o of full.pl) {
       const s = states.get(o.n)
-      const p = { ...o, x: o.sp[0], y: 0, z: o.sp[1], yaw: 0, pitch: 0, py: 0, fl: 0, stun: o.st, cd: 0, tc: 0, nt: RULES.taunt * Math.random(), vy: 0, sw: g.set.swap * (0.5 + Math.random() * 0.5), blind: o.bl || 0 }
+      const p = { ...o, x: o.sp[0], y: 0, z: o.sp[1], yaw: 0, pitch: 0, py: 0, fl: 0, stun: o.st, cd: 0, tc: 0, nt: g.k.taunt * Math.random(), vy: 0, sw: g.set.swap * (0.5 + Math.random() * 0.5), blind: o.bl || 0 }
       if (s) Object.assign(p, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, form: s.form, py: s.py, fl: s.fl & 7 })
       if (p.bot) { p.brain = new BotBrain(p); if (g.map) p.brain.reset(g, true) }
       g.players.set(p.id, p)

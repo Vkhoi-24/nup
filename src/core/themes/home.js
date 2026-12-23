@@ -8,8 +8,8 @@ const yard = (g, R) => {
   g.rim('garden', 8, 0.85); g.mid('garden', 4, 0.6); g.d('stringlight', 1, 0, 2.7, 'e')
 }
 export const home = {
-  id: 'home', name: 'Nhà phố', H: 3.1, cols: [13, 14, 13], rows: [9.5, 10, 11], start: 'living', shell: 'wall', fill: 1.05, dense: 1.9, max: 235,
-  plan: R => { const a = [R.shuffle(['bed', 'bath', 'kid']), R.shuffle(['kitchen', 'living', 'study']), R.shuffle(['yard', 'patio', 'garage'])]; return R.chance(0.5) ? a : a.reverse() },
+  id: 'home', name: 'Nhà phố', H: 3.1, cols: [13, 14, 13, 13], rows: [9.5, 10, 11], start: 'living', shell: 'wall', fill: 1.05, dense: 1.9, max: 176,
+  plan: R => { const a = [R.shuffle(['bed', 'bath', 'kid', R.pick(['bed', 'kid'])]), R.shuffle(['kitchen', 'living', 'study', R.pick(['living', 'study', 'kitchen'])]), R.shuffle(['yard', 'patio', 'garage', R.pick(['yard', 'patio'])])]; return R.chance(0.5) ? a : a.reverse() },
   zones: {
     bed: { name: 'Phòng ngủ', wall: 'wall', gen(g, R) {
       g.f('bed', -1.6, -3.5, 's'); for (const u of [-3.1, -0.1]) { g.f('sqt', u, -4.1, 's', { tag: 'night' }) } g.f('wardrobe', 3.6, -4.2, 's'); g.f('wardrobe', 5.3, -4.2, 's'); g.d('rug', -1.6, -0.8, 0, 's', 0); g.d('pendant', -1.6, -1, 3.1, 's', 2)
