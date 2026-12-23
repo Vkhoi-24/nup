@@ -18,8 +18,8 @@ Trốn tìm biến hình 3D cho 4-10 người. Mở link là chơi, không cài 
 | Luật | Nội dung |
 |---|---|
 | Đổi đồ bắt buộc | Mỗi hình chỉ giữ được 30, 45 hoặc 60 giây. Tự đổi thì đồng hồ tính lại, để hết giờ thì máy chọn món ngẫu nhiên |
-| Mồi giả (F) | Để lại bản sao của mình. Thợ săn bắn trúng thì khựng, chủ mồi được 25 điểm |
-| Bom khói (G) | Che mắt thợ săn trong 7 mét khoảng 2,6 giây |
+| Mồi giả (F) | Để lại bản sao của mình. Thợ săn bắn trúng thì khựng, chủ mồi được 25 điểm. Hồi lại đúng bằng hạn đổi đồ của phòng (30, 45 hoặc 60 giây, tắt luật đổi đồ thì 45). Mỗi người chỉ có một mồi trên map, đặt mồi mới thì mồi cũ biến mất |
+| Bom khói (G) | Mỗi ván một lần. Che mắt thợ săn trong 7 mét khoảng 2,6 giây |
 | Máy dò (F, thợ săn) | Đếm số món đáng ngờ trong 10-12 mét, kể cả mồi giả |
 | Sự kiện bất ngờ | Mỗi ván một lần: cúp điện (tối đen 15 giây, thợ săn phải soi đèn pin), tổng đổi đồ hoặc điểm danh |
 

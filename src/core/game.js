@@ -7,9 +7,11 @@ import { BotBrain } from './bot.js'
 
 export const RULES = {
   min: 4, max: 10, rounds: 4, hide: 25, hunt: 150, result: 15,
-  swap: 45, smokeR: 7, smokeT: 2.6, dark: 15, warn: 3, fool: 25, caughtStun: 3, shotGap: 0.55, tauntGap: 8,
+  swap: 45, decoys: 1, smokeR: 7, smokeT: 2.6, dark: 15, warn: 3, fool: 25, caughtStun: 3, shotGap: 0.55, tauntGap: 8,
   speed: { human: 4.7, hunter: 5.2, prop: 4.2 }, jump: 6.4, gravity: 18, reach: 26
 }
+// Mồi giả hồi đúng bằng hạn đổi đồ bắt buộc của phòng. Phòng tắt luật đổi đồ thì lấy mức mặc định
+export const decoyGap = set => set.swap || RULES.swap
 export const huntersFor = n => (n >= 9 ? 3 : n >= 6 ? 2 : 1)
 // Bù trừ theo cỡ phòng, chỉnh bằng mô phỏng để hai phe gần 50/50. Dương là giúp thợ săn (phòng 4-5 người chỉ có một thợ săn):
 // dò nhanh và rộng hơn, khựng ngắn hơn, người trốn kêu dày hơn. Âm là giúp người trốn, vì phòng đông thì số thợ săn tăng rất nhanh.
@@ -111,7 +113,7 @@ export class Game {
       p.sp = p.first ? this.map.hunterSpawn[h++ % 4] : this.map.hiderSpawn[d++ % 10]
       p.rs = 0; p.got = 0; p.stun = 0; p.cd = 0; p.tc = 0; p.alive = 0; p.caughtAt = 0
       p.nt = this.k.taunt * (0.6 + Math.random() * 0.8)
-      p.ch = this.set.skill ? [1, 1] : [0, 0]; p.sw = this.set.swap; p.blind = 0; p.rdc = 4
+      p.ch = this.set.skill ? [1, 1] : [0, 0]; p.dcd = 0; p.sw = this.set.swap; p.blind = 0; p.rdc = 4
       this.spawn(p)
       if (p.brain) p.brain.reset(this)
     }
@@ -149,7 +151,8 @@ export class Game {
   decoy(p, s) { // để lại một bản sao y hệt món đang giả
     if (this.phase !== 'hunt' && this.phase !== 'hide') return
     if (p.role !== 'hider' || !p.ch[0] || !s || !(s[4] >= 0)) return
-    p.ch[0]--
+    p.ch[0]--; p.dcd = decoyGap(this.set)
+    while (this.decoys.filter(d => d[6] === p.n).length >= RULES.decoys) this.decoys.splice(this.decoys.findIndex(d => d[6] === p.n), 1) // đặt mồi mới thì mồi cũ biến mất, để map không đầy đồ giả
     const r = v => Math.round(v * 100) / 100
     this.decoys.push([++this.dn, r(s[0]), r(s[1]), r(s[2]), r(s[3]), s[4], p.n])
     this.touch()
@@ -193,7 +196,7 @@ export class Game {
   }
   toHunter(p) {
     p.was = p.form
-    p.role = 'hunter'; p.form = -1; p.fl = 0; p.stun = RULES.caughtStun; p.ch = [0, 0]; p.rdc = 8; p.blind = 0; p.caughtAt = RULES.hunt - this.t
+    p.role = 'hunter'; p.form = -1; p.fl = 0; p.stun = RULES.caughtStun; p.ch = [0, 0]; p.dcd = 0; p.rdc = 8; p.blind = 0; p.caughtAt = RULES.hunt - this.t
     if (p.brain) p.brain.reset(this)
     this.touch()
   }
@@ -247,6 +250,7 @@ export class Game {
         if (p.cd > 0) p.cd -= dt
         if (p.tc > 0) p.tc -= dt
         if (p.rdc > 0) p.rdc -= dt
+        if (p.dcd > 0 && (p.dcd -= dt) <= 0) { p.dcd = 0; if (p.role === 'hider' && this.set.skill) { p.ch[0] = 1; this.touch() } }
         if (p.blind > 0) p.blind -= dt
         if (p.brain) p.brain.tick(dt, this)
         if (this.phase === 'hunt' && p.role === 'hider') {
@@ -280,7 +284,7 @@ export class Game {
   full() {
     return {
       ph: this.phase, t: this.t, rd: this.round, seed: this.seed, th: this.th, nx: this.nx, dc: this.decoys, dk: +this.dk.toFixed(1), ev: this.ev, aid: this.aid, set: this.set, res: this.result, ord: this.order, rev: this.rev,
-      pl: this.list.map(p => ({ id: p.id, n: p.n, name: p.name, bot: p.bot, color: p.color, role: p.role, first: p.first, score: Math.round(p.score), rs: Math.round(p.rs), hc: p.hc, got: p.got, sp: p.sp, st: p.stun > 0 ? +p.stun.toFixed(1) : 0, form: p.form, ch: p.ch, bl: p.blind > 0 ? +p.blind.toFixed(1) : 0, rdc: Math.max(0, Math.round(p.rdc)), s: p.s.map(Math.round) }))
+      pl: this.list.map(p => ({ id: p.id, n: p.n, name: p.name, bot: p.bot, color: p.color, role: p.role, first: p.first, score: Math.round(p.score), rs: Math.round(p.rs), hc: p.hc, got: p.got, sp: p.sp, st: p.stun > 0 ? +p.stun.toFixed(1) : 0, form: p.form, ch: p.ch, bl: p.blind > 0 ? +p.blind.toFixed(1) : 0, rdc: Math.max(0, Math.round(p.rdc)), dcd: +Math.max(0, p.dcd || 0).toFixed(1), s: p.s.map(Math.round) }))
     }
   }
   // Tiếp quản phòng khi chủ phòng cũ thoát
@@ -292,7 +296,7 @@ export class Game {
     if (g.phase !== 'lobby') g.map = makeMap(g.seed, g.th)
     for (const o of full.pl) {
       const s = states.get(o.n)
-      const p = { ...o, x: o.sp[0], y: 0, z: o.sp[1], yaw: 0, pitch: 0, py: 0, fl: 0, stun: o.st, cd: 0, tc: 0, nt: g.k.taunt * Math.random(), vy: 0, sw: g.set.swap * (0.5 + Math.random() * 0.5), blind: o.bl || 0 }
+      const p = { ...o, x: o.sp[0], y: 0, z: o.sp[1], yaw: 0, pitch: 0, py: 0, fl: 0, stun: o.st, cd: 0, tc: 0, nt: g.k.taunt * Math.random(), vy: 0, sw: g.set.swap * (0.5 + Math.random() * 0.5), blind: o.bl || 0, dcd: o.dcd || 0 }
       if (s) Object.assign(p, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, form: s.form, py: s.py, fl: s.fl & 7 })
       if (p.bot) { p.brain = new BotBrain(p); if (g.map) p.brain.reset(g, true) }
       g.players.set(p.id, p)

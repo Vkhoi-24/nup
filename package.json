@@ -1,6 +1,6 @@
 {
   "name": "nup",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Núp - game trốn tìm biến hình 3D chơi trên trình duyệt",
   "scripts": {
     "build": "node build.mjs",

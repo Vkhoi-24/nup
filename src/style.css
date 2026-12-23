@@ -171,7 +171,7 @@ input[type=range]{width:min(220px,42cqw);accent-color:var(--teal);height:32px}
 .slot kbd{position:absolute;left:6px;top:6px;font-size:11px;padding:3px 5px;min-width:0;box-shadow:none}
 .slot em{position:absolute;right:7px;top:5px;font:900 13px/1.3 var(--ff);color:var(--mustard)}
 .slot::after{content:"";position:absolute;inset:0;background:rgba(20,26,33,.72);transform-origin:bottom;transform:scaleY(var(--cd,0));pointer-events:none}
-.slot.off{opacity:.42}.slot.on{background:var(--mustard);color:var(--ink);animation:lkd .3s ease-out}.slot.on svg{stroke:var(--ink)}@keyframes lkd{0%{transform:scale(1.25)}}
+.slot.off{opacity:.42}.slot.up{animation:lkd .45s ease-out}.slot.wait em{color:#fff;z-index:1}.slot.on{background:var(--mustard);color:var(--ink);animation:lkd .3s ease-out}.slot.on svg{stroke:var(--ink)}@keyframes lkd{0%{transform:scale(1.25)}}
 #tip{position:absolute;left:0;right:0;bottom:118px;margin:auto;width:max-content;max-width:min(520px,88cqw);background:var(--paper);color:var(--ink);border-radius:10px;padding:9px 16px;font-weight:700;font-size:14.5px;text-align:center;border-bottom:4px solid var(--mustard);opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
 #tip.on{opacity:1;transform:none}
 #smoke{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 40% 45%,#f3f3f1,#d4d6d6 45%,#b3b7b9)}

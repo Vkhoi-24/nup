@@ -2,7 +2,7 @@ import qrcode from 'qrcode-generator'
 import { makeMap, propBox, THEMES, FURN } from './core/map.js'
 import { THEME_IDS } from './core/themes/index.js'
 import { PROPS, T, formOf, formType, bodyDims } from './core/props.js'
-import { Game, RULES, EVENTS, swapForm, tune, huntersFor } from './core/game.js'
+import { Game, RULES, decoyGap, EVENTS, swapForm, tune, huntersFor } from './core/game.js'
 import { castShot } from './core/bot.js'
 import { dirOf } from './core/world.js'
 import { clamp, lerp, lerpAngle, wrapPi } from './core/rng.js'
@@ -187,6 +187,7 @@ function beat() {
 function clocks(dt) {
   if (app.phase !== 'hunt' || !app.full) return
   if (app.rdc > 0) app.rdc = Math.max(0, app.rdc - dt)
+  if (app.dcd > 0) app.dcd = Math.max(0, app.dcd - dt)
   if (app.dk > 0 && (app.dk -= dt) <= 0) dark(0)
   const S = app.full.set
   if (app.role !== 'hider' || !S.swap || !app.body) return
@@ -222,7 +223,10 @@ function applyFull(f) {
     app.role = me.role
     if (app.role === 'hunter' && app.form >= 0 && app.body) setForm(-1)
   }
-  if (me && f.ph === 'hunt') { app.ch = me.ch; if (app.role === 'hunter' && Math.abs(app.rdc - me.rdc) > 1.6) app.rdc = me.rdc; if (f.dk > 0 !== app.dk > 0) dark(f.dk) }
+  if (me && f.ph === 'hunt') {
+    if (app.ch && !app.ch[0] && me.ch[0] && me.role === 'hider') { app.refill = performance.now(); snd.play('lock') } // mồi vừa hồi
+    app.ch = me.ch; if (Math.abs((app.dcd || 0) - (me.dcd || 0)) > 1.6) app.dcd = me.dcd || 0
+    if (app.role === 'hunter' && Math.abs(app.rdc - me.rdc) > 1.6) app.rdc = me.rdc; if (f.dk > 0 !== app.dk > 0) dark(f.dk) }
   if (f.ph !== 'hunt' && app.dk) dark(0)
   app.tl = f.t
   if (f.ph !== app.phase) { const p = app.phase; app.phase = f.ph; phase(f, p) }
@@ -253,7 +257,7 @@ function startRound(f, me) {
   const d = bodyDims(-1)
   app.body = { x: me.sp[0], y: 0, z: me.sp[1], vy: 0, r: d.r, h: d.h, ground: true }
   const free = app.map.world.unstick(app.body.x, 0, app.body.z, d.r, d.h); if (free) { app.body.x = free[0]; app.body.z = free[2] }
-  Object.assign(app, { form: -1, py: 0, yaw: Math.atan2(-me.sp[0], -me.sp[1]) || 0, pitch: -0.12, stun: 0, tcd: 0, role: me.role, moving: false, cd: 0, warned: false, sw: f.set.swap, ch: me.ch || [0, 0], rdc: 4, blind: 0, eyeY: null, vx: 0, vz: 0, coy: 0, buff: 0, lockd: false, near: 0 })
+  Object.assign(app, { form: -1, py: 0, yaw: Math.atan2(-me.sp[0], -me.sp[1]) || 0, pitch: -0.12, stun: 0, tcd: 0, role: me.role, moving: false, cd: 0, warned: false, sw: f.set.swap, ch: me.ch || [0, 0], dcd: 0, rdc: 4, blind: 0, eyeY: null, vx: 0, vz: 0, coy: 0, buff: 0, lockd: false, near: 0 })
   mini.set(app.map)
   // quay mặt về hướng thoáng để máy quay phía sau không bị tường hay ghế che
   let bs = -1; for (let i = 0; i < 12; i++) { const a = app.yaw + i * 0.5236, c = (k, q, m) => app.map.world.castStatic([app.body.x, 0.9, app.body.z], [Math.sin(a) * k, q, Math.cos(a) * k], m), v = Math.min(3.4, c(-1, 0.1, 3.4)) * 3 + c(1, 0, 14) * 0.5 - (i ? 0.6 : 0); if (v > bs) { bs = v; app.bodyYaw = a } }
@@ -296,7 +300,7 @@ function phase(f, was) {
 function becomeHunter() {
   const b = app.body
   view.poof(b.x, b.y, b.z, '#ee6a58', 20, 1.2)
-  setForm(-1); app.stun = RULES.caughtStun; app.rdc = 8; app.lockd = false; mini.seen.clear(); if (view) view.torchOn = true
+  setForm(-1); app.stun = RULES.caughtStun; app.rdc = 8; app.dcd = 0; app.lockd = false; mini.seen.clear(); if (view) view.torchOn = true
   clearTimeout(tipT); $('#tip').classList.remove('on'); tip('hunt')
   banner('Bị bắt!', 'Vài giây nữa bạn thành thợ săn', true); snd.play('caught')
 }
@@ -379,8 +383,9 @@ input = new Input($('#c'), $('#pad'), {
     if (!app.body || app.boss || !app.full || !app.full.set.skill || app.phase !== 'hunt') { if (app.phase === 'hide' && app.role === 'hider') toast('Kỹ năng dùng được khi thợ săn xuất phát'); return }
     const b = app.body
     if (app.role === 'hunter') { if (app.rdc > 0) return toast(`Máy dò hồi sau ${Math.ceil(app.rdc)} giây`); if (!(app.stun > 0) && !(app.blind > 0)) act({ a: 'radar' }); return }
+    if (i === 0 && app.dcd > 0) return toast(`Mồi giả hồi sau ${Math.ceil(app.dcd)} giây`)
     if (!app.ch || !app.ch[i]) return toast('Bạn đã dùng kỹ năng này trong ván')
-    if (i === 0) { if (app.form < 0) return toast('Biến hình trước đã'); act({ a: 'decoy', s: [b.x, b.y, b.z, app.py, app.form] }); snd.play('ui'); toast('Đã để lại mồi giả, chuồn thôi') }
+    if (i === 0) { if (app.form < 0) return toast('Biến hình trước đã'); act({ a: 'decoy', s: [b.x, b.y, b.z, app.py, app.form] }); snd.play('ui'); const old = (app.full.dc || []).some(d => d[6] === mine().n); toast(old ? 'Đã đặt mồi mới, mồi cũ biến mất' : 'Đã để lại mồi giả, chuồn thôi'); if (mine().dcd != null) app.dcd = decoyGap(app.full.set) }
     else act({ a: 'smoke', s: [b.x, b.y, b.z] })
     app.ch = app.ch.map((c, k) => (k === i ? c - 1 : c)); hud()
   }
@@ -621,12 +626,12 @@ function hud() {
   const ks = hunter ? [['W A S D', 'Di chuyển'], ['Chuột trái', 'Bắn'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', 'Che màn hình']] : [['W A S D', 'Di chuyển'], ['Chuột trái', 'Biến hình'], ['Q R', 'Xoay'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', 'Che màn hình']]
   $('#keys').replaceChildren(...ks.map(([k, v]) => el('div', {}, v, el('kbd', {}, k))))
   // ô kỹ năng: phím, tên, số lượt còn lại, thời gian hồi
-  const list = hunter ? (S.skill ? [['radar', 'F', 'Máy dò', null, () => app.rdc / K().radarGap]] : []) : [['lock', 'E', app.lockd ? 'Đang khóa' : 'Khóa', null, null], ...(S.skill ? [['decoy', 'F', 'Mồi giả', ch[0]], ['smoke', 'G', 'Bom khói', ch[1]]] : []), ['taunt', 'T', 'Trêu +10', null, () => app.tauntAt ? 1 - (performance.now() - app.tauntAt) / (RULES.tauntGap * 1000) : 0]]
-  slots = list.map(([ic, k, n, c, cd]) => { const e = el('div', { class: 'slot' + (c === 0 ? ' off' : '') + (ic === 'lock' && app.lockd ? ' on' : '') }, el('span', { class: 'ic' }), el('kbd', {}, k), el('small', {}, n)); e.firstChild.innerHTML = ICONS[ic]; if (c != null) e.append(el('em', {}, String(c))); return { e, cd, ic } })
+  const list = hunter ? (S.skill ? [['radar', 'F', 'Máy dò', null, () => app.rdc / K().radarGap]] : []) : [['lock', 'E', app.lockd ? 'Đang khóa' : 'Khóa', null, null], ...(S.skill ? [['decoy', 'F', 'Mồi giả', ch[0], () => app.dcd / decoyGap(S), () => app.dcd], ['smoke', 'G', 'Bom khói', ch[1]]] : []), ['taunt', 'T', 'Trêu +10', null, () => app.tauntAt ? 1 - (performance.now() - app.tauntAt) / (RULES.tauntGap * 1000) : 0]]
+  slots = list.map(([ic, k, n, c, cd, sec]) => { const e = el('div', { class: 'slot' + (c === 0 && !(sec && sec() > 0) ? ' off' : '') + (ic === 'decoy' && performance.now() - (app.refill || -9e9) < 500 ? ' up' : '') + (ic === 'lock' && app.lockd ? ' on' : '') }, el('span', { class: 'ic' }), el('kbd', {}, k), el('small', {}, n)); e.firstChild.innerHTML = ICONS[ic]; if (c != null) e.append(el('em', {}, String(c))); return { e, cd, ic, sec, c } })
   $('#skills').replaceChildren(...slots.map(q => q.e))
   const p1 = $('#pad [data-k=s0]'), p2 = $('#pad [data-k=s1]')
-  p1.textContent = hunter ? 'Dò' : 'Mồi'; p1.hidden = !S.skill; p2.hidden = hunter || !S.skill
-  p1.classList.toggle('off', !hunter && !ch[0]); p2.classList.toggle('off', !ch[1])
+  p1.hidden = !S.skill; p2.hidden = hunter || !S.skill
+  p1.classList.toggle('off', !hunter && !ch[0] && !(app.dcd > 0)); p2.classList.toggle('off', !ch[1])
 }
 let lastSec = -1
 function hudFast() {
@@ -643,8 +648,11 @@ function hudFast() {
   let d = 99, x2 = false; if (app.role === 'hider' && f.ph === 'hunt') for (const h of hs) { const q = Math.hypot(h.x - app.body.x, h.z - app.body.z); d = Math.min(d, q); if (q < 5 && Math.abs(h.y - app.body.y) < 2.5) x2 = true }
   app.near = clamp((11 - d) / 8, 0, 1); $('#danger').style.opacity = (app.near * 0.78).toFixed(2); $('#me .dz').hidden = !x2
   if (app.near > 0 && performance.now() - (app.beatS || 0) > lerp(1250, 480, app.near)) { app.beatS = performance.now(); snd.play('beat', null, 0.25 + app.near * 0.75); const e = $('#danger'); e.classList.remove('b'); void e.offsetWidth; e.classList.add('b') }
-  for (const q of slots) if (q.cd) { const v = f.ph === 'hunt' ? clamp(q.cd(), 0, 1) : 1; q.e.style.setProperty('--cd', v); q.e.classList.toggle('wait', v > 0) }
-  if (input.touch) { const v = app.role === 'hunter' && f.ph === 'hunt' ? clamp(app.rdc / K().radarGap, 0, 1) : 0; $('#pad [data-k=s0]').style.setProperty('--cd', v) }
+  for (const q of slots) if (q.cd) { const v = f.ph === 'hunt' ? clamp(q.cd(), 0, 1) : 1; q.e.style.setProperty('--cd', v); q.e.classList.toggle('wait', v > 0); if (q.sec) { const m = q.e.lastChild, t = q.sec() > 0 ? Math.ceil(q.sec()) + 's' : String(q.c); if (m.textContent !== t) m.textContent = t } }
+  if (input.touch) { // nút Dò và Mồi trên điện thoại: phần tối và số giây còn lại
+    const h = app.role === 'hunter', c = f.ph !== 'hunt' ? 0 : h ? app.rdc : app.dcd || 0, b = $('#pad [data-k=s0]'), t = (h ? 'Dò' : 'Mồi') + (!h && c > 0 ? ' ' + Math.ceil(c) : '')
+    b.style.setProperty('--cd', clamp(c / (h ? K().radarGap : decoyGap(f.set)), 0, 1)); if (b.textContent !== t) b.textContent = t
+  }
   if (app.role === 'hunter') $('#cross').className = app.stun > 0 ? 'stun' : ''
   else {
     $('#cross').className = 'hider' + (app.aim ? ' ok' : '')
@@ -734,7 +742,7 @@ function lobby(m) {
         el('div', { class: 'maph' }, el('b', {}, `Map: ${S.maps.length}/${THEME_IDS.length}`), el('small', {}, host ? 'Bấm để chọn hoặc bỏ. Mỗi ván đổi một map' : 'Mỗi ván đổi một map')),
         el('div', { class: 'maps' }, THEME_IDS.map(mapCard)),
         el('div', { class: 'set' }, el('span', {}, 'Đổi đồ bắt buộc', el('small', {}, S.swap ? `Mỗi hình chỉ giữ được ${S.swap} giây` : 'Giữ một hình bao lâu cũng được')), seg(() => S.swap, v => { g.set.swap = v }, [[0, 'Tắt'], [30, '30s'], [45, '45s'], [60, '60s']])),
-        sw('skill', 'Kỹ năng', 'Mồi giả, bom khói, máy dò'), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'),
+        sw('skill', 'Kỹ năng', `Mồi giả (hồi ${decoyGap(S)} giây), bom khói, máy dò`), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'),
         el('div', { class: 'set' }, el('span', {}, 'Độ khó của bot'), seg(() => S.lv, v => { g.set.lv = v }, [[0, 'Dễ'], [1, 'Vừa'], [2, 'Khó']])))),
     el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'), el('button', { class: 'btn hm', on: { click: help } }, 'Cách chơi'), host ? el('button', { class: 'btn go', on: { click: () => { snd.initAudio(); app.game.start(); pushFull(); if (input.touch) { app.wide = true; lockWide() } else input.lock() } } }, 'Bắt đầu') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Chờ chủ phòng bắt đầu'))))
   m.scrollTop = y
@@ -766,7 +774,7 @@ function help() {
     el('p', {}, el('b', {}, 'Người trốn'), ` có ${RULES.hide} giây để biến thành một món đồ nhỏ và tìm chỗ hợp lý. Đứng yên thì không ai phân biệt được.`),
     el('p', { class: 'r' }, el('b', {}, 'Thợ săn'), ' đi tìm và bắn món đáng ngờ. Bắn nhầm thì bị khựng. Ai bị bắt sẽ thành thợ săn.'),
     el('p', { class: 'y' }, el('b', {}, 'Đổi đồ bắt buộc.'), ' Mỗi hình chỉ giữ được một lúc. Tự đổi sang món khác thì đồng hồ tính lại từ đầu, để hết giờ thì máy chọn món ngẫu nhiên.'),
-    el('p', {}, el('b', {}, 'Kỹ năng mỗi ván.'), ` Mồi giả để lại bản sao của bạn, thợ săn bắn trúng thì bạn được ${RULES.fool} điểm. Bom khói che mắt thợ săn ở gần. Máy dò đếm số món đáng ngờ ở gần, kể cả mồi giả.`),
+    el('p', {}, el('b', {}, 'Kỹ năng.'), ` Mồi giả để lại bản sao của bạn, thợ săn bắn trúng thì bạn được ${RULES.fool} điểm. Mồi hồi lại đúng bằng hạn đổi đồ của phòng, đặt mồi mới thì mồi cũ biến mất. Bom khói che mắt thợ săn ở gần, mỗi ván một lần. Máy dò đếm số món đáng ngờ ở gần, kể cả mồi giả.`),
     el('p', { class: 'y' }, 'Cứ một lúc, người trốn lại tự phát ra tiếng. Thợ săn thấy vòng cung đỏ chỉ hướng, nên tắt loa vẫn chơi được.'),
     el('p', {}, el('b', {}, 'Khóa đứng yên.'), ' Núp xong thì bấm E: lỡ chạm phím hay lăn chuột cũng không nhúc nhích, chỉ còn nhìn quanh. Bấm E lần nữa để mở.'),
     el('p', { class: 'r' }, el('b', {}, 'Cúp điện.'), ` Cả map tối đen ${RULES.dark} giây. Thợ săn phải soi đèn pin, người trốn nhìn thấy luồng đèn đang quét tới đâu.`),
