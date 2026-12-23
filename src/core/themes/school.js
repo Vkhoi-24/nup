@@ -8,7 +8,7 @@ const klass = (g, R) => {
   g.rim('corner', 3, 0.8); g.corners('corner', 0.7)
 }
 export const school = {
-  id: 'school', name: 'Trường học', H: 3.4, cols: [10.5, 10.5, 10.5, 10.5, 10.5], rows: [11, 6, 11], start: 'hall', fill: 0.8, max: 189, shape: 'hall',
+  id: 'school', aid: 0.3, name: 'Trường học', H: 3.4, cols: [10.5, 10.5, 10.5, 10.5, 10.5], rows: [11, 6, 11], start: 'hall', fill: 0.8, max: 189, shape: 'hall',
   plan: R => { const a = R.shuffle(['klass', 'klass', 'lab', 'art', R.pick(['klass', 'lib', 'art'])]), b = R.pick([['gym', 'gym', 'lib', 'food', 'klass'], ['lib', 'food', 'art', 'gym', 'gym'], ['gym', 'gym', 'food', 'lib', 'lab']]), h = ['hall', 'hall', 'hall', 'hall', 'hall']; return R.chance(0.5) ? [a, h, b] : [b, h, a] },
   zones: {
     hall: { name: 'Hành lang', flow: true, gen(g, R) {

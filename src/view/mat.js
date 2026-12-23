@@ -1,6 +1,6 @@
 // Vật liệu dùng chung: đọc loại chất liệu từ kênh alpha của màu đỉnh, thêm vân gỗ, sợi vải, ánh kim, phát sáng, lá đung đưa.
 import * as THREE from 'three'
-export const U = { uT: { value: 0 }, uGlow: { value: 1 }, uH: { value: 3.2 } }
+export const U = { uT: { value: 0 }, uGlow: { value: 1 }, uH: { value: 3.2 }, uY: { value: 99 }, uH2: { value: 3.2 } } // uY: cao độ sàn lầu, uH2: chiều cao phòng trên lầu
 const NOISE = `
 float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}`
@@ -14,11 +14,11 @@ export function vcMat(o = {}) {
       #if defined(USE_BATCHING)
       if(color.a>.75&&color.a<.875&&position.y>.1){float w=sin(uT*1.5+position.y*2.2+position.x*1.3+batchingMatrix[3].x*2.)*.016*min(position.y,3.4);transformed.x+=w;transformed.z+=w*.6;}
       #endif`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;uniform float uGlow,uH;\n' + NOISE)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;uniform float uGlow,uH,uY,uH2;\n' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
       int mc=int(vColor.a*8.);
       #ifdef WALL
-      float yy=vLP.y;diffuseColor.rgb*=mix(.7,1.,smoothstep(0.,.5,yy))*mix(.8,1.,smoothstep(0.,.55,uH-yy));
+      float ub=step(uY-.02,vLP.y),yy=vLP.y-ub*uY;diffuseColor.rgb*=mix(.66,1.,smoothstep(0.,.6,yy))*mix(.76,1.,smoothstep(0.,.7,mix(uH,uH2,ub)-yy));
       #ifdef FINE
       diffuseColor.rgb*=.965+.07*vn(vLP*2.3)*vn(vLP*9.);
       #endif

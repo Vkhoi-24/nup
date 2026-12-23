@@ -46,6 +46,13 @@ export const windowTex = () => once('win', () => canvasTex(1024, 512, (g, w, h) 
 }, false))
 export const blobTex = () => once('blob', () => canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64) }))
 
+// nắng qua cửa sổ: bốn ô kính, mờ dần khi ra xa
+export const rayTex = () => once('ray', () => canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.shadowColor = '#fff'; g.shadowBlur = 5; g.fillStyle = '#fff'
+  for (const x of [12, 68]) for (const [y, k] of [[10, 34], [50, 68]]) g.fillRect(x, y, 48, k)
+  g.shadowBlur = 0; g.globalCompositeOperation = 'multiply'; const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#fff'); q.addColorStop(1, '#222'); g.fillStyle = q; g.fillRect(0, 0, w, h)
+}))
+
 export const labelTex = (text, o = {}) => once('lb' + text + JSON.stringify(o), () => {
   const fs = o.size || 44, pad = o.pad == null ? 22 : o.pad
   const m = document.createElement('canvas').getContext('2d'); m.font = `${o.weight || 700} ${fs}px ${FONT}`
@@ -125,13 +132,16 @@ export const waterTex = () => once('water', () => canvasTex(512, 512, (g, w, h) 
 export const foamTex = () => once('foam', () => canvasTex(1024, 128, (g, w, h) => { const R = rng(8); for (let k = 0; k < 2; k++) for (let x = 0; x < w; x += 5) { const y = h * (0.45 + k * 0.28) + Math.sin((x / w) * Math.PI * 8 + k) * 10 + Math.sin((x / w) * Math.PI * 22) * 5; for (let i = 0; i < 3; i++) { g.fillStyle = `rgba(255,255,255,${0.35 - k * 0.12})`; g.beginPath(); g.arc(x + R() * 7, y + R() * 11, 3 + R() * 6, 0, 7); g.fill() } } }, true))
 
 // bóng đổ mềm dưới chân tường và nội thất, vẽ một lần cho cả map
-export function aoTex(map, px) {
-  const w = Math.round(map.W * px), h = Math.round(map.D * px), OFF = 9000
+// Bóng mềm dưới chân đồ đạc và chân tường. b0: vùng cần vẽ, y0: cao độ sàn
+export function aoTex(map, px, b0 = { x0: -map.W / 2, x1: map.W / 2, z0: -map.D / 2, z1: map.D / 2 }, y0 = 0) {
+  const w = Math.round((b0.x1 - b0.x0) * px), h = Math.round((b0.z1 - b0.z0) * px), OFF = 9000
   return canvasTex(w, h, g => {
-    const R = rng(map.seed ^ 5), X = x => (x + map.W / 2) * px, Zt = z => (z + map.D / 2) * px
+    const R = rng(map.seed ^ 5), X = x => (x - b0.x0) * px, Zt = z => (z - b0.z0) * px
     g.fillStyle = '#000'
     const cast = (b, blur, a, grow = 0) => { g.shadowColor = `rgba(24,16,10,${a})`; g.shadowBlur = blur * px; g.shadowOffsetX = OFF; g.fillRect(X(b.x0 - grow) - OFF, Zt(b.z0 - grow), (b.x1 - b.x0 + grow * 2) * px, (b.z1 - b.z0 + grow * 2) * px) }
-    for (const b of map.world.boxes) {
+    for (const q of map.world.boxes) {
+      if (q.y1 < y0 + 0.05 || (q.stair && y0)) continue
+      const b = { ...q, y0: q.y0 - y0 }; if (b.y0 < -0.2) continue
       if (b.furn) { if (b.y0 < 0.35) { cast(b, 0.5, 0.42, 0.05); cast(b, 0.14, 0.5) } else if (b.y0 < 1.2) cast(b, 0.45, 0.34, -0.04) }
       else if (b.y0 < 0.5) { cast(b, 1.3, 0.34, 0.12); cast(b, 0.28, 0.42) }
     }

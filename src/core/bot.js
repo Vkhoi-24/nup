@@ -4,6 +4,7 @@ import { rayObb } from './world.js'
 import { RULES, swapForm } from './game.js'
 import { wrapPi, clamp } from './rng.js'
 
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) + (Math.abs(a.y - b.y) > 2.2 ? 7 : 0) // khác tầng thì coi như xa thêm
 const R = Math.random, pick = a => a[(R() * a.length) | 0], range = (a, b) => a + R() * (b - a)
 
 export class BotBrain {
@@ -11,26 +12,29 @@ export class BotBrain {
   reset(g, keep) {
     const p = this.p
     if (g) this.skill = [0.25, 0.55, 0.95][g.set.lv ?? 1] + this.base * 0.45
-    Object.assign(this, { path: null, pi: 0, wait: range(0.2, 1.2), spot: null, mode: 'idle', mem: new Map(), look: 0, aim: null, aimT: 0, interest: null, tries: 0, next: 0, done: new Set(), hop: 0, stuck: 0, heat: null })
+    Object.assign(this, { path: null, pi: 0, wait: range(0.2, 1.2), spot: null, mode: 'idle', mem: new Map(), job: null, look: 0, aim: null, aimT: 0, interest: null, tries: 0, next: 0, done: new Set(), hop: 0, stuck: 0, heat: null })
     const d = bodyDims(p.form == null ? -1 : p.form)
     this.b = { x: p.x || 0, y: p.y || 0, z: p.z || 0, vy: 0, r: d.r, h: d.h, ground: true }
     if (keep && p.role === 'hider' && p.form >= 0) { this.mode = 'hidden'; this.next = range(10, 30) }
   }
   sync() { const p = this.p, b = this.b; p.x = b.x; p.y = b.y; p.z = b.z }
   hear(ev) {
-    const d = Math.hypot(ev.x - this.b.x, ev.z - this.b.z)
+    const d = gap(ev, this.b)
     if (d > 17 || R() < 0.25 || (this.interest && this.interest.d < d)) return
     const e = 1.5 + d * 0.17 * (1.5 - this.skill * 0.6)
-    this.interest = { x: ev.x + range(-e, e), z: ev.z + range(-e, e), r: e + 0.9, d, until: 11, tries: 0 }
+    this.interest = { x: ev.x + range(-e, e), z: ev.z + range(-e, e), y: ev.y || 0, r: e + 0.9, d, until: 11, tries: 0 }
     this.path = null
   }
-  go(g, x, z) { this.path = g.map.nav.path(this.b.x, this.b.z, x, z); this.pi = 0; this.stuck = 0; return !!this.path }
+  go(g, x, z, y = 0) { this.path = g.map.nav.path(this.b.x, this.b.z, x, z, this.b.y, y); this.pi = 0; this.stuck = this.lost = this.jam = 0; return !!this.path }
+  again(g) { const e = this.path[this.path.length - 1], q = g.map.nav.path(this.b.x, this.b.z, e[0], e[1], this.b.y, e[2]); if (q) { this.path = q; this.pi = 0 } }
   // đi theo đường, trả về true khi tới nơi
   walk(g, dt, speed) {
     const b = this.b, p = this.p, w = g.map.world
     if (!this.path || this.pi >= this.path.length) return true
     const [tx, tz] = this.path[this.pi], dx = tx - b.x, dz = tz - b.z, L = Math.hypot(dx, dz)
-    if (L < 0.16) { this.pi++; return this.pi >= this.path.length }
+    if (L < 0.05) { if (Math.abs(this.path[this.pi][2] - b.y) > 1.6 && (this.lost = (this.lost || 0) + 1) < 4) { this.again(g); return false } this.pi++; return this.pi >= this.path.length } // rơi sang tầng khác thì tìm đường lại
+    const w0 = this.path[this.pi]; if (!this.at || this.at[0] !== w0[0] || this.at[1] !== w0[1]) { this.at = w0; this.atT = 0 } else if ((this.atT += dt) > 2 + L / speed) { this.atT = 0; [b.x, b.z, b.y] = this.at; b.vy = 0; return false } // mắc góc quá lâu
+    if (p.ft > 0) speed *= RULES.hasteX
     const s = Math.min(speed * dt, L), ox = b.x, oz = b.z
     b.vy -= RULES.gravity * dt
     w.move(b, (dx / L) * s, b.vy * dt, (dz / L) * s)
@@ -38,17 +42,17 @@ export class BotBrain {
     p.yaw += clamp(wrapPi(want - p.yaw), -7 * dt, 7 * dt)
     if (p.form >= 0) p.py = p.yaw
     p.fl |= 1
-    if (Math.hypot(b.x - ox, b.z - oz) < s * 0.25) { this.stuck += dt; if (this.stuck > 0.5) { this.pi++; this.stuck = 0; if (R() < 0.4) { const q = g.map.nav.near(b.x, b.z, 2); if (q) { b.x = q[0]; b.z = q[1]; b.y = 0 } } } } else this.stuck = 0
+    if (Math.hypot(b.x - ox, b.z - oz) < s * 0.25) { this.stuck += dt; if (this.stuck > 0.5) { const q = g.map.nav.near(b.x, b.z, 2, b.y); if (++this.jam > 3) { this.jam = 0; [b.x, b.z, b.y] = this.path[this.pi]; b.vy = 0 } else if (q && R() < 0.6) { b.x = q[0]; b.z = q[1]; b.y = q[2]; b.vy = 0; this.again(g) } else this.pi++; this.stuck = 0 } } else this.stuck = 0
     return false
   }
   // đổi sang món khác: ưu tiên món hợp với chỗ đang núp
   reform(g) {
     const p = this.p, cur = p.form >= 0 ? formType(p.form) : -1, l = this.spot && this.mode !== 'walk' ? this.spot.list.filter(t => t !== cur) : []
-    this.setForm(l.length && R() < 0.7 ? formOf(pick(l), (R() * VARIANTS) | 0) : swapForm(g.map, p.form, this.b.y > 0.3))
+    this.setForm(l.length && R() < 0.7 ? formOf(pick(l), (R() * VARIANTS) | 0) : swapForm(g.map, p.form, this.b.y - g.map.base(this.b.y) > 0.3))
     g.swapped(p)
   }
   glimpse(g, q) { // thấy một món vừa biến thành món khác ngay trước mắt
-    const p = this.p, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz)
+    const p = this.p, dx = q.x - p.x, dz = q.z - p.z, d = gap(q, p)
     if (g.phase !== 'hunt' || p.stun > 0 || p.blind > 0 || d > (g.dk > 0 ? 5 : 12) || Math.abs(wrapPi(Math.atan2(dx, dz) - p.yaw)) > 0.9 || R() > 0.35 + this.skill * 0.4) return
     if (g.map.world.sees(p.x, p.y + 1.32, p.z, q.x, q.y + 0.3, q.z)) { const t = q.form < 0 ? -1 : formType(q.form); this.target({ x: q.x, y: q.y, z: q.z, t, d, key: 'g' + q.n + g.t, h: t < 0 ? HUMAN.h : PROPS[t].h }) }
   }
@@ -56,6 +60,7 @@ export class BotBrain {
   tick(dt, g) {
     const p = this.p
     p.fl &= ~1
+    if (p.role === 'ice') return
     if (p.role === 'hider') this.hide(dt, g)
     else if (g.phase === 'hunt' && p.stun <= 0) { if (p.blind > 0) { this.aim = null; this.interest = null; this.path = null; p.yaw += dt * 2.4 } else this.hunt(dt, g) }
     this.sync()
@@ -66,24 +71,45 @@ export class BotBrain {
     const b = this.b, hs = g.list.filter(q => q.role === 'hunter'), taken = g.list.filter(q => q !== this.p && q.role === 'hider').map(q => (q.brain && q.brain.spot) || q)
     let best = null, bs = -1e9
     for (let i = 0; i < 24; i++) {
-      const s = pick(g.map.spots), d = Math.hypot(s.nx - b.x, s.nz - b.z)
-      if (d < minD || taken.some(q => Math.hypot(q.x - s.x, q.z - s.z) < 1.2)) continue
+      const s = pick(g.map.spots), d = gap(s, b)
+      if (d < minD || taken.some(q => gap(q, s) < 1.2)) continue
       let v = R() * 9 - (g.phase === 'hunt' ? d * 0.15 : Math.max(0, d - 26))
-      if (g.phase === 'hunt') for (const h of hs) v += Math.min(12, Math.hypot(h.x - s.x, h.z - s.z)) * 0.8
+      if (g.phase === 'hunt') for (const h of hs) v += Math.min(12, gap(h, s)) * 0.8
       if (v > bs) { bs = v; best = s }
     }
     return best
   }
+  // Việc của cả đội: đi cứu người bị đóng băng, hoặc đi nhặt sao. Chỉ rời chỗ khi quanh đó không có thợ săn
+  errand(g, near, seen) {
+    if (seen || near < 7 || R() > (g.mode === 'rescue' ? 0.12 + this.skill * 0.2 : 0.03 + this.skill * 0.05)) return false // có người kêu cứu thì phải chạy ngay
+    const b = this.b, hs = g.list.filter(q => q.role === 'hunter'), safe = (o, d) => !hs.some(h => gap(h, o) < d), L = o => gap(o, b)
+    let l = []
+    if (g.mode === 'rescue') l = g.list.filter(q => q.role === 'ice' && L(q) < q.ice * RULES.speed.prop * 0.8 && safe(q, 5) && !g.list.some(o => o !== this.p && o.brain && o.brain.job && o.brain.job.n === q.n)).map(q => ({ n: q.n, x: q.x, y: q.y, z: q.z }))
+    else if (g.mode === 'star') l = g.stars.map(s => ({ s: s[0], x: s[1], y: s[4], z: s[2] })).filter(s => safe(s, 6) && !g.list.some(o => o !== this.p && o.brain && o.brain.job && o.brain.job.s === s.s))
+    const o = l.sort((a, c) => L(a) - L(c))[0], q = o && g.map.nav.near(b.x, b.z, 1.6, g.map.base(b.y))
+    if (!q) return false
+    b.x = q[0]; b.z = q[1]; b.y = q[2]
+    if (!this.go(g, o.x, o.z, o.y)) return false
+    this.job = o; this.mode = 'job'; this.wait = 6; this.p.fl = 0
+    return true
+  }
   hide(dt, g) {
     const p = this.p, b = this.b
+    if (this.mode === 'job') {
+      const j = this.job, live = g.phase === 'hunt' && (j.n != null ? g.list.some(q => q.n === j.n && q.role === 'ice') : g.stars.some(s => s[0] === j.s))
+      const flee = g.list.some(h => h.role === 'hunter' && gap(h, b) < 4.5 && g.map.world.sees(h.x, h.y + 1.3, h.z, b.x, b.y + 0.3, b.z))
+      if (live && !flee) { if (!this.walk(g, dt, RULES.speed.prop)) return; if ((this.wait -= dt) > 0) return }
+      this.job = null; this.mode = 'idle'; this.wait = 0; this.path = null
+    }
     if (this.mode === 'idle') {
       if ((this.wait -= dt) > 0) return
       this.spot = this.chooseSpot(g, 3) || pick(g.map.spots)
-      this.mode = this.go(g, this.spot.nx, this.spot.nz) ? 'walk' : 'idle'
+      this.mode = this.go(g, this.spot.nx, this.spot.nz, this.spot.ny) ? 'walk' : 'idle'
       this.wait = 0.5
     } else if (this.mode === 'walk') {
       if (p.form < 0 && g.phase === 'hide' && this.pi > 0 && R() < dt * 0.25) this.setForm(formOf(pick(this.spot.list), (R() * VARIANTS) | 0))
       if (this.walk(g, dt, p.form < 0 ? RULES.speed.human : RULES.speed.prop)) {
+        if (Math.abs(b.y - this.spot.ny) > 1) { this.mode = 'idle'; this.wait = 0.1; this.path = null; return } // rơi khỏi lầu giữa đường
         if (p.form < 0 || !this.spot.list.includes(formType(p.form))) this.setForm(formOf(pick(this.spot.list), (R() * VARIANTS) | 0))
         this.mode = 'hop'; this.hop = 0; this.from = [b.x, b.y, b.z]
       }
@@ -103,20 +129,20 @@ export class BotBrain {
       this.look = 0.3
       let near = 99, seen = false
       for (const h of g.list) if (h.role === 'hunter') {
-        const d = Math.hypot(h.x - b.x, h.z - b.z)
+        const d = gap(h, b)
         if (d < near) near = d
         if (d < 13 && g.map.world.sees(h.x, h.y + 1.3, h.z, b.x, b.y + 0.3, b.z)) seen = true
       }
+      if (g.mode !== 'classic' && this.errand(g, near, seen)) return
       const panic = near < 2.4 && seen && R() < 0.035
       if (panic || (this.next <= 0 && !seen && near > 8)) {
         const s = this.chooseSpot(g, panic ? 9 : 4)
         if (panic && p.ch[1] && near < 5 && R() < 0.7) g.smoke(p)
         if (p.ch[0] && R() < (panic ? 0.5 : 0.75)) g.decoy(p, [b.x, b.y, b.z, p.py, p.form])
-        const q = s && g.map.nav.near(b.x, b.z, 1.6)
-        if (q) { b.x = q[0]; b.z = q[1]; b.y = 0; this.spot = s; if (this.go(g, s.nx, s.nz)) { this.mode = 'walk'; p.fl = 0 } }
+        const q = s && g.map.nav.near(b.x, b.z, 1.6, g.map.base(b.y))
+        if (q) { b.x = q[0]; b.z = q[1]; b.y = q[2]; this.spot = s; if (this.go(g, s.nx, s.nz, s.ny)) { this.mode = 'walk'; p.fl = 0 } }
         this.next = range(26, 70)
       }
-      if (g.set.swap && p.sw < 12 && !seen && near > 5 && R() < 0.06) this.reform(g) // tranh thủ đổi lúc không ai nhìn
       if (R() < 0.002 && near > 10) g.taunt(p, true)
     }
   }
@@ -133,10 +159,10 @@ export class BotBrain {
     const hot = this.heat && this.heat.c > 0 ? this.heat : null
     const it = this.interest
     if (it) {
-      if (!this.path && Math.hypot(it.x - b.x, it.z - b.z) > 3) { if (!this.go(g, it.x, it.z)) { this.interest = null; return } }
-      if (Math.hypot(it.x - b.x, it.z - b.z) < 3.4 || this.walk(g, dt, RULES.speed.hunter * 0.86)) {
+      if (!this.path && gap(it, b) > 3) { if (!this.go(g, it.x, it.z, g.map.base(it.y))) { this.interest = null; return } }
+      if (gap(it, b) < 3.4 || this.walk(g, dt, RULES.speed.hunter * 0.86)) {
         this.path = null
-        const c = this.seen.filter(o => !this.done.has(o.key) && Math.hypot(o.x - it.x, o.z - it.z) < it.r)
+        const c = this.seen.filter(o => !this.done.has(o.key) && gap(o, it) < it.r)
         if (c.length && it.tries < 2) { it.tries++; this.target(pick(c)) }
         else if ((this.wait -= dt) <= 0) { this.wait = 0.9; p.want = p.yaw + range(1.2, 2.4); if (it.tries >= 2 || R() < 0.35) this.interest = null }
         if (p.want != null) p.yaw += clamp(wrapPi(p.want - p.yaw), -3 * dt, 3 * dt)
@@ -147,8 +173,8 @@ export class BotBrain {
       if ((this.wait -= dt) > 0) { p.yaw += dt * 1.4 * (this.turn || 1); return }
       const c = this.seen.filter(o => !this.done.has(o.key) && o.d < 6)
       if (c.length && R() < (hot ? 0.45 + 0.25 * this.skill : 0.32)) { this.target(pick(c)); this.wait = 0.4; return }
-      const cold = this.heat && !this.heat.c ? g.map.zones.filter(z => Math.hypot(z.x - this.heat.x, z.z - this.heat.z) > 9) : [], z = pick(cold.length ? cold : g.map.zones), k = hot && R() < 0.85 ? g.map.nav.near(hot.x + range(-8, 8), hot.z + range(-8, 8), 3) : null
-      if (k) this.go(g, k[0], k[1]); else this.go(g, z.x + range(-0.4, 0.4) * z.w, z.z + range(-0.4, 0.4) * z.d)
+      const cold = this.heat && !this.heat.c ? g.map.zones.filter(z => gap(z, this.heat) > 9) : [], z = pick(cold.length ? cold : g.map.zones), k = hot && R() < 0.85 ? g.map.nav.near(hot.x + range(-8, 8), hot.z + range(-8, 8), 3, g.map.base(hot.y)) : null
+      if (k) this.go(g, ...k); else this.go(g, z.x + range(-0.4, 0.4) * z.w, z.z + range(-0.4, 0.4) * z.d, z.y)
       this.turn = R() < 0.5 ? 1 : -1
       this.wait = range(0.5, 1.6)
       return
@@ -168,7 +194,7 @@ export class BotBrain {
       const key = Math.round(x * 2) + ',' + Math.round(z * 2) + ',' + Math.round(y * 2) + ',' + t
       const o = { x, y, z, t, d, key, h: human ? HUMAN.h : PROPS[t].h }
       out.push(o)
-      const area = Math.round(x / 2) + ':' + Math.round(z / 2)
+      const area = Math.round(x / 2) + ':' + Math.round(z / 2) + ':' + Math.round(y / 3)
       const been = this.mem.get(area)
       let sus = 0
       if (human) sus = 1
@@ -190,11 +216,11 @@ export class BotBrain {
   shootAt(dt, g, eye) {
     const p = this.p, o = this.aim
     // bám theo mục tiêu đang chạy nếu còn nhìn thấy
-    for (const q of this.seen) if (q.t === o.t && q.key !== o.key && Math.hypot(q.x - o.x, q.z - o.z) < 1.1) { o.x = q.x; o.y = q.y; o.z = q.z; break }
+    for (const q of this.seen) if (q.t === o.t && q.key !== o.key && gap(q, o) < 1.1) { o.x = q.x; o.y = q.y; o.z = q.z; break }
     const dx = o.x - eye[0], dz = o.z - eye[2], dy = o.y + o.h * 0.5 - eye[1], L = Math.hypot(dx, dz)
     p.yaw += clamp(wrapPi(Math.atan2(dx, dz) - p.yaw), -5 * dt, 5 * dt)
     p.pitch += clamp(Math.atan2(dy, L) - p.pitch, -4 * dt, 4 * dt)
-    if ((this.aimT -= dt) > 0 || p.cd > 0) return
+    if ((this.aimT -= dt) > 0 || p.cd > 0 || (g.set.ammo && (p.am < 1 || p.rl > 0))) return
     this.aim = null
     this.done.add(o.key)
     const e = 0.03 * (1.4 - this.skill), yaw = Math.atan2(dx, dz) + range(-e, e), pi = Math.atan2(dy, L) + range(-e, e)

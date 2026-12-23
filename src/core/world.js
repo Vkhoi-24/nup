@@ -1,6 +1,10 @@
 // Va chạm và tia ngắm trên các hộp thẳng trục. Không phụ thuộc đồ họa nên chạy được cả trên bot.
 const C = 2
 const key = (i, k) => i * 1000 + k
+const STEP = 0.62 // chỉ riêng cầu thang mới bước lên được, đồ đạc thì vẫn phải nhảy
+// Độ cao mặt dốc cầu thang tại một điểm. Hộp va chạm là từng bậc, còn chân đi trên mặt dốc cho êm
+export const rampAt = (s, x, z) => { const q = Math.abs((s.vert ? z : x) - s.top); return s.y * Math.max(0, Math.min(1, (s.run - q) / (s.run - s.flat))) }
+const onto = (s, x, z) => (s.vert ? x > s.x0 && x < s.x1 : z > s.z0 && z < s.z1) // chỉ bước lên từ chân cầu thang, không leo từ bên hông
 
 export class World {
   constructor(boxes, props, dims) {
@@ -36,12 +40,13 @@ export class World {
   }
   free(x, y, z, r, h) {
     const e = 0.004
-    return !this.query(x - r, z - r, x + r, z + r, b =>
+    return !this.query(x - r, z - r, x + r, z + r, b => !(b.stair && b.y1 <= y + STEP && onto(b.stair, x, z)) &&
       b.x0 < x + r - e && b.x1 > x - r + e && b.z0 < z + r - e && b.z1 > z - r + e && b.y0 < y + h - e && b.y1 > y + e)
   }
   // Di chuyển từng trục để trượt dọc theo tường
   move(b, dx, dy, dz) {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz), Math.abs(dy)) / 0.12))
+    b.was = b.ground
     b.ground = false
     b.hitWall = false
     for (let i = 0; i < n; i++) {
@@ -59,7 +64,7 @@ export class World {
     let hit = false
     const { r, h, y } = b
     this.query(nx - r, nz - r, nx + r, nz + r, o => {
-      if (o.y0 >= y + h - e || o.y1 <= y + e) return
+      if (o.y0 >= y + h - e || o.y1 <= y + e || (o.stair && o.y1 <= y + STEP && onto(o.stair, b.x, b.z))) return
       if (o.x0 >= nx + r - e || o.x1 <= nx - r + e || o.z0 >= nz + r - e || o.z1 <= nz - r + e) return
       const was = a === 'x'
         ? o.x0 < b.x + r - e && o.x1 > b.x - r + e
@@ -76,16 +81,18 @@ export class World {
     const { r, h, x, z } = b
     let ny = b.y + d
     if (d <= 0) {
-      let top = 0
+      let top = 0, st = 0
       this.query(x - r, z - r, x + r, z + r, o => {
         if (o.x0 >= x + r - e || o.x1 <= x - r + e || o.z0 >= z + r - e || o.z1 <= z - r + e) return
+        if (o.stair) { const u = rampAt(o.stair, x, z); if (o.y1 <= b.y + STEP && (u <= b.y + 0.02 || onto(o.stair, x, z))) st = Math.max(st, u); return }
         if (o.y1 <= b.y + 0.02 && o.y1 > top) top = o.y1
       })
+      if (st > top) { top = st; if (b.was && b.y - st < 0.3 && b.vy <= 0) ny = Math.min(ny, st) } // đang đi xuống thì bám bậc, không bị hẫng
       if (ny <= top) { ny = top; b.ground = true; b.vy = 0 }
     } else {
       this.query(x - r, z - r, x + r, z + r, o => {
         if (o.x0 >= x + r - e || o.x1 <= x - r + e || o.z0 >= z + r - e || o.z1 <= z - r + e) return
-        if (o.y0 >= b.y + h - 0.02 && o.y0 < ny + h) { ny = o.y0 - h; b.vy = 0 }
+        if (!o.stair && o.y0 >= b.y + h - 0.02 && o.y0 < ny + h) { ny = o.y0 - h; b.vy = 0 }
       })
     }
     b.y = ny
@@ -106,7 +113,7 @@ export class World {
   castStatic(o, d, max, glass) {
     let best = max
     this.along(o, d, max, b => {
-      if (b.prop || (glass && b.glass)) return
+      if (b.prop || b.rail || (glass && b.glass)) return // lan can thưa: nhìn và bắn xuyên được
       const t = rayBox(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1)
       if (t >= 0 && t < best) best = t
     })

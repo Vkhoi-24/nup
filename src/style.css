@@ -290,3 +290,58 @@ kbd{font:700 12.5px/1 var(--ff);background:var(--paper);color:var(--ink);border-
 .xl-foot{height:27px;background:#f3f3f3;border-top:1px solid #d4d4d4;display:flex;align-items:center;justify-content:space-between;padding-right:12px;flex:none;overflow:hidden;white-space:nowrap}
 .xl-sheets{display:flex;height:100%;padding-left:36px}.xl-sheets button{padding:0 14px;font:inherit;border-right:1px solid #d4d4d4}.xl-sheets .on{background:#fff;color:#1b7a48;font-weight:600;box-shadow:inset 0 -2px #1b7a48}
 .xl-foot .st{white-space:pre;color:#555}
+/* chế độ chơi */
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+.modes button{border-radius:11px;background:#ece4d2;color:#56616c;padding:9px 4px 8px;display:grid;justify-items:center;gap:3px;font-weight:700;font-size:13.5px;min-height:62px}
+.modes .on{background:var(--teal);color:#fff}.modes button:disabled{cursor:default}
+.modes svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+.modes+.note{margin:0 0 14px;min-height:2.8em}
+#prog{position:absolute;left:50%;bottom:118px;z-index:2;transform:translateX(-50%);width:min(270px,60cqw);background:rgba(39,50,63,.88);border-radius:11px;padding:8px 14px 11px;text-align:center;font-weight:700;font-size:14.5px}
+#prog i{display:block;height:9px;border-radius:5px;margin-top:6px;background:linear-gradient(90deg,var(--k,#8fdcff) calc(var(--v,0)*100%),rgba(255,255,255,.2) 0)}
+#strip i.ice{background:#8fdcff;color:#27323f}
+#me.frozen{border-color:#5cc3ee}
+.frozen #danger{opacity:1!important;box-shadow:inset 0 0 16cqmin 2cqmin rgba(143,220,255,.75);animation:none}
+.frozen #pad button,.frozen .stick{opacity:.3}
+.touch #prog{bottom:14px}
+#prog:not([hidden])~#tip{opacity:0}
+@container (max-width:560px){.modes{gap:6px}.modes button{font-size:11.5px;padding:8px 1px 7px}}
+/* biển chỉ dẫn trong cảnh */
+#pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pin{position:absolute;display:flex;align-items:center;gap:7px;transform:translate(-50%,-50%);background:rgba(39,50,63,.9);border-radius:12px;padding:5px 11px 5px 7px;font-weight:700;font-size:13px;line-height:1.2;white-space:nowrap;box-shadow:0 3px 0 rgba(20,26,33,.5)}
+.pin .ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--k,#5d6b78)}
+.pin svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;display:block}
+.pin b{display:block;font-weight:900;font-size:14.5px}.pin b:empty,.pin small:empty{display:none}.pin small{display:block;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.pin u{display:none}
+.pin.out u{display:block;position:absolute;left:50%;top:50%;width:0;height:0}
+.pin.out u:before{content:"";position:absolute;left:-8px;top:-7px;border:8px solid transparent;border-top:0;border-bottom:13px solid var(--k,#fff)}
+.pin.sos{--k:#4fb9ee;z-index:3;background:#fff;color:var(--ink);animation:sos 1s ease-in-out infinite alternate}
+.pin.sos.up{--k:var(--red);animation:sosu .28s ease-in-out infinite alternate}
+@keyframes sos{to{box-shadow:0 3px 0 rgba(20,26,33,.5),0 0 0 7px rgba(79,185,238,.42)}}
+@keyframes sosu{from{transform:translate(-50%,-50%) scale(1.06)}to{transform:translate(-50%,-50%) scale(1.22)}}
+.pin.foe{--k:var(--red);z-index:2;padding-right:9px}
+.pin.star{--k:var(--mustard);background:none;box-shadow:none;padding:0;flex-direction:column;gap:1px;text-shadow:0 1px 4px rgba(0,0,0,.85)}
+.pin.star svg{stroke:var(--ink);fill:#fff3c4;stroke-width:1.8}.pin.star .ic{box-shadow:0 2px 0 rgba(20,26,33,.45)}
+.pin.aim{background:none;box-shadow:none;padding:0;text-shadow:0 1px 4px rgba(0,0,0,.85)}
+/* băng đạn */
+#mag{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);display:flex;gap:4px;align-items:center;white-space:nowrap}
+#mag i{width:7px;height:15px;border-radius:4px 4px 2px 2px;background:rgba(39,50,63,.6);box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+#mag i.on{background:var(--mustard);box-shadow:0 0 0 1px rgba(39,50,63,.7)}
+#mag.rl{flex-direction:column;font-weight:900;font-size:15px;text-shadow:0 1px 4px rgba(0,0,0,.85)}
+#mag.rl u{width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--mustard) calc(var(--v,0)*100%),rgba(39,50,63,.75) 0)}
+#mag:not([hidden])~#pops{top:calc(50% + 72px)}
+/* hiệu ứng đang có */
+#buffs{position:absolute;left:0;right:0;bottom:max(204px,calc(182px + var(--sb)));display:flex;gap:8px;justify-content:center;pointer-events:none}
+#buffs div{display:flex;align-items:center;gap:6px;background:var(--mustard);color:var(--ink);border-radius:10px;padding:4px 11px 4px 7px;font-weight:700;font-size:14px;animation:lkd .3s ease-out}
+#buffs b{font-weight:900;font-variant-numeric:tabular-nums}#buffs svg{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.touch #buffs{bottom:max(74px,calc(60px + var(--sb)))}
+/* đường tiến độ nhặt sao: mốc con mắt là Mắt thần, vương miện là thắng */
+#goal{display:flex;gap:3px;align-items:center;background:rgba(39,50,63,.84);border-radius:10px;padding:4px 8px}
+#goal i{width:19px;height:19px;display:block;color:rgba(255,255,255,.42)}#goal i.on{color:var(--mustard)}
+#goal i.eye,#goal i.end{width:24px;height:24px}
+#goal svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}#goal i.on:not(.eye) svg{fill:currentColor}
+#banner.ice b{background:#4fb9ee;color:#10222f}
+.frozen #pad [data-k=act]{opacity:1;background:#4fb9ee;color:#10222f}
+.over #pins,.over #mag,.over #buffs,.over #goal,#blind:not([hidden])~#pins{display:none!important}
+@container (max-width:700px) and (max-height:460px){.pin{font-size:11.5px;padding:4px 8px 4px 5px}.pin b{font-size:12.5px}.pin .ic{width:21px;height:21px}#goal i{width:14px;height:14px}#goal i.eye,#goal i.end{width:18px;height:18px}}
+@media (prefers-reduced-motion:reduce){.pin.sos,.pin.sos.up{animation:none}}
+.touch #pops{top:calc(50% + 12px)}.touch #mag:not([hidden])~#pops{top:calc(50% + 56px)}
