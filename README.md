@@ -11,7 +11,7 @@ Trốn tìm biến hình 3D cho 4-10 người. Mở link là chơi, không cài 
 - Phím `E` khóa đứng yên: lỡ chạm phím hay lăn chuột cũng không nhúc nhích, máy quay vẫn xoay. Phím `M` phóng to bản đồ.
 - Đang chơi thì con trỏ chuột ẩn hẳn. `Esc` mở menu tạm nghỉ và hiện lại con trỏ, `N` tắt tiếng.
 - Điện thoại luôn chơi màn hình ngang, kể cả khi máy đang khóa xoay. Cần iOS 16 hoặc Android có Chrome từ bản 105.
-- Phím `` ` `` (dưới Esc) hiện bảng tính che màn hình. Điện thoại thì chạm 3 ngón tay.
+- Phím `` ` `` (dưới Esc) là báo động: **mọi máy trong phòng** cùng hiện bảng tính và ván tạm dừng. Điện thoại thì chạm 3 ngón tay. Ai xong thì tự tắt ở máy mình. Khi mọi người đã quay lại, hoặc quá nửa đã quay lại và chờ thêm 20 giây, game đếm ngược 3 giây rồi chơi tiếp. Chủ phòng tắt được luật này ở phòng chờ, khi đó phím chỉ che máy của mình.
 
 ## Luật thêm, chủ phòng bật tắt được
 

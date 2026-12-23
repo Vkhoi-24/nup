@@ -196,6 +196,11 @@ kbd{font:700 12.5px/1 var(--ff);background:var(--paper);color:var(--ink);border-
 #blind b{display:block;font-weight:900;font-size:clamp(96px,24cqh,170px);line-height:1.05;color:var(--mustard);font-variant-numeric:tabular-nums}
 #blind ul{list-style:none;text-align:left;margin-top:22px;font-size:14.5px;color:#dfe5ea}
 #blind li{padding:9px 0;border-top:1px solid #46525f}
+/* tạm dừng sau báo động */
+#pause{position:absolute;inset:0;z-index:5;background:linear-gradient(rgba(27,78,72,.94),rgba(39,50,63,.97)),var(--ink);display:grid;place-items:center;padding:60px 24px 24px;text-align:center}
+#pause>div{max-width:460px;display:grid;justify-items:center}#pause p{font-weight:900;font-size:24px}#pause .sm{font-weight:500;font-size:16px;color:#d5dfe3;margin-top:6px;overflow-wrap:anywhere}
+#pause b{font-weight:900;font-size:clamp(96px,24cqh,170px);line-height:1.05;color:var(--mustard)}#pause .ic svg{width:84px;height:84px;margin:12px 0 6px;fill:none;stroke:var(--mustard);stroke-width:3;stroke-linecap:round;display:block}
+#hud:has(#pause:not([hidden])) .tools{z-index:6}#hud:has(#pause:not([hidden]))~.resume{bottom:36px}#pause:not([hidden])~#pad{visibility:hidden}
 #pad{display:none}
 .touch #pad{display:block}.touch #keys{display:none}
 .stick{position:absolute;left:100px;top:calc(100% - 130px);width:112px;height:112px;margin:-56px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(39,50,63,.22);opacity:.55}

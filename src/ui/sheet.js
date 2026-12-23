@@ -86,7 +86,8 @@ export class Sheet {
     this.root.querySelectorAll('.xl-sheets button').forEach((b, k) => b.classList.toggle('on', k === i))
     this.pick(this.sel); this.grid.scrollLeft = 0; this.grid.scrollTop = 0
   }
-  open() { this.root.hidden = false; if (!this.tbl.rows.length) this.show(0); this.grid.focus({ preventScroll: true }) }
+  // who: tên người vừa báo động, ghi như đang cùng sửa tệp để người ngoài nhìn vào không thấy lạ
+  open(who, how) { this.root.querySelector('.xl-title i').textContent = who ? `${who} đang chỉnh sửa · ${how} để đóng` : 'Đã lưu'; this.root.hidden = false; if (!this.tbl.rows.length) this.show(0); this.grid.focus({ preventScroll: true }) }
   close() { this.root.hidden = true }
   cell(k) { return this.tbl.querySelector(`td[data-k="${k}"]`) }
   pick(k) {

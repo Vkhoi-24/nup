@@ -43,12 +43,14 @@ const mini = new MiniMap($('#mini'))
 const sheet = new Sheet($('#sheet'), () => boss(false))
 
 // ============ nút che màn hình ============
-function boss(on) {
+// who: người bấm báo động ở máy khác. Không có who nghĩa là chính mình bấm, và mình báo cho cả phòng
+function boss(on, who) {
+  if (on && !who && app.full && app.full.set.alarm && mine()) act({ a: 'alarm' })
   app.boss = on
   snd.setBoss(on)
   document.title = on ? 'KQKD_2026_v3_final.xlsx' : 'Núp'
   icon.href = on ? ICON_SHEET : ICON_GAME
-  if (on) { input.unlock(); input.reset(); sheet.open() } else { sheet.close(); input.grab() }
+  if (on) { input.unlock(); input.reset(); sheet.open(who, input.touch ? 'chạm Tệp' : 'nhấn `') } else { sheet.close(); input.grab() }
   hint()
 }
 
@@ -87,7 +89,7 @@ function joinRoomAs(code) {
 }
 function leaveRoom() {
   if (app.net) { try { app.net.shout({ k: 'bye' }) } catch {} const n = app.net; setTimeout(() => n.close(), 250) }
-  Object.assign(app, { net: null, game: null, full: null, host: null, roundKey: '', phase: null, code: '', off: null }); dark(0); snd.ambient('')
+  Object.assign(app, { net: null, game: null, full: null, host: null, roundKey: '', phase: null, code: '', off: null, alk: null, pz: null }); dark(0); snd.ambient('')
   app.buf.clear(); app.by.clear()
   if (location.hash) history.replaceState(null, '', location.pathname + location.search)
 }
@@ -115,7 +117,7 @@ function onMsg(id, m) {
       if (heard() > (m.a || 1)) { app.epoch = m.e + 1; pushFull(); app.net.shout(packF()); return } // bên kia chỉ là máy bị rớt mạng tự lập phòng
       app.game = null // nhường
     } else if (older) return
-    if (app.epoch !== m.e || app.host !== m.h) app.off = null
+    if (app.epoch !== m.e || app.host !== m.h) app.off = app.alk = null
     app.epoch = m.e; app.host = m.h; app.lastHost = now; app.full = m.g
     if (!m.g.pl.some(p => p.id === app.id)) { if (!app.hiAt || now - app.hiAt > 900) { app.hiAt = now; app.net.send(id, { k: 'hi', name: app.name }) } if (m.g.pl.filter(p => !p.bot).length >= RULES.max) app.fullRoom = true }
     applyFull(m.g)
@@ -185,7 +187,7 @@ function beat() {
 }
 // Đồng hồ riêng của mình: hạn đổi đồ, máy dò, cúp điện. Chạy ở đây để vẫn đúng khi tab bị ẩn.
 function clocks(dt) {
-  if (app.phase !== 'hunt' || !app.full) return
+  if (app.phase !== 'hunt' || !app.full || app.pz) return
   if (app.rdc > 0) app.rdc = Math.max(0, app.rdc - dt)
   if (app.dcd > 0) app.dcd = Math.max(0, app.dcd - dt)
   if (app.dk > 0 && (app.dk -= dt) <= 0) dark(0)
@@ -198,7 +200,7 @@ function clocks(dt) {
 function sendMe() {
   if (!app.body || !app.full || app.full.ph === 'lobby') return
   const b = app.body, r = v => Math.round(v * 100) / 100
-  const s = [r(b.x), r(b.y), r(b.z), r(app.bodyYaw || 0), r(app.pitch), app.form, r(app.py), (app.moving ? 1 : 0) | (b.ground ? 0 : 4), app.full.rd]
+  const s = [r(b.x), r(b.y), r(b.z), r(app.bodyYaw || 0), r(app.pitch), app.form, r(app.py), (app.moving ? 1 : 0) | (b.ground ? 0 : 4), app.full.rd, app.boss ? 1 : 0]
   if (app.game) app.game.input(app.id, s)
   else if (app.net) { const relay = app.net.pathOf(app.host) === 'relay'; if (!relay || (app.sk2 = !app.sk2)) app.net.send(app.host, { k: 'I', s }) }
 }
@@ -228,14 +230,15 @@ function applyFull(f) {
     app.ch = me.ch; if (Math.abs((app.dcd || 0) - (me.dcd || 0)) > 1.6) app.dcd = me.dcd || 0
     if (app.role === 'hunter' && Math.abs(app.rdc - me.rdc) > 1.6) app.rdc = me.rdc; if (f.dk > 0 !== app.dk > 0) dark(f.dk) }
   if (f.ph !== 'hunt' && app.dk) dark(0)
-  app.tl = f.t
+  app.tl = f.t; app.pz = f.pz ? [f.pz.n, f.pz.c, f.pz.w] : null
+  if (f.al) { if (app.alk != null && f.al[0] > app.alk) alarm(f.al[0], f.al[1]); app.alk = Math.max(app.alk || 0, f.al[0]) } // phòng khi gói báo động bị rơi
   if (f.ph !== app.phase) { const p = app.phase; app.phase = f.ph; phase(f, p) }
   else if (f.ph === 'lobby' && me) menu()
   hud()
 }
 function applyFast(s) {
   if (!app.full || s[0] !== app.full.rd) return
-  app.tl = s[1]
+  app.tl = s[1]; app.pz = s[4] || null
   // giờ của chủ phòng: lọc lấy độ lệch nhỏ nhất để hình chạy đều dù gói tin đến lúc nhanh lúc chậm
   const t = s[3], d = performance.now() - t
   if (app.off == null || Math.abs(d - app.off) > 900) { app.off = d; app.late = 30; for (const b of app.buf.values()) if (b.length) b.splice(0, b.length, { ...b[b.length - 1], t: t - 60 }) }
@@ -325,8 +328,16 @@ function forceSwap(say) {
 const nameOf = (n, k = 20) => { const p = app.by.get(n); return p ? short(p.name, k) : '?' }
 const ic = k => { const e = el('span', { class: 'ic' }); e.innerHTML = ICONS[k]; return e }
 const tagOf = n => { const p = app.by.get(n); return el('b', { style: '--c:' + PLAYER_COLORS[((p && p.color) || 0) % 10] }, nameOf(n, 16)) }
+// Báo động từ một người trong phòng: máy mình cũng mở bảng tính ngay
+function alarm(k, n) {
+  if (k <= (app.alk || 0)) return
+  app.alk = k; const me = mine()
+  if (!app.boss && !(me && me.n === n)) boss(true, nameOf(n, 18))
+}
 function onEvent(v) {
   const me = mine()
+  if (v.e === 'alarm') return alarm(v.k, v.n)
+  if (v.e === 'go') { if (app.screen === 'game' && !app.boss) { snd.play('go'); hint() } return }
   if (v.e === 'shot') {
     const s = app.by.get(v.n), b = app.buf.get(v.n), l = b && b[b.length - 1]
     const self = me && v.n === me.n
@@ -377,9 +388,10 @@ input = new Input($('#c'), $('#pad'), {
   playing: () => app.screen === 'game' && !app.boss && !$('#menu').children.length && $('#modal').hidden,
   hold: () => hold(), map: () => { if (app.screen === 'game') mini.toggle() },
   act: () => { snd.initAudio(); if (!app.body || app.boss) return; app.role === 'hunter' ? shoot() : morph() },
-  taunt: () => { if (app.phase === 'hunt' && app.role === 'hider') { if (app.tauntAt && performance.now() - app.tauntAt < RULES.tauntGap * 1000) return toast('Chờ vài giây rồi trêu tiếp'); app.tauntAt = performance.now(); act({ a: 'taunt', k: (Math.random() * 6) | 0 }); pop('+10', 'Trêu thợ săn') } },
-  turn: d => { if (app.lockd) return; if (app.form >= 0) app.py += (d * Math.PI) / 12 },
+  taunt: () => { if (!app.pz && app.phase === 'hunt' && app.role === 'hider') { if (app.tauntAt && performance.now() - app.tauntAt < RULES.tauntGap * 1000) return toast('Chờ vài giây rồi trêu tiếp'); app.tauntAt = performance.now(); act({ a: 'taunt', k: (Math.random() * 6) | 0 }); pop('+10', 'Trêu thợ săn') } },
+  turn: d => { if (app.lockd || app.pz) return; if (app.form >= 0) app.py += (d * Math.PI) / 12 },
   skill: i => {
+    if (app.pz) return
     if (!app.body || app.boss || !app.full || !app.full.set.skill || app.phase !== 'hunt') { if (app.phase === 'hide' && app.role === 'hider') toast('Kỹ năng dùng được khi thợ săn xuất phát'); return }
     const b = app.body
     if (app.role === 'hunter') { if (app.rdc > 0) return toast(`Máy dò hồi sau ${Math.ceil(app.rdc)} giây`); if (!(app.stun > 0) && !(app.blind > 0)) act({ a: 'radar' }); return }
@@ -392,7 +404,7 @@ input = new Input($('#c'), $('#pad'), {
 })
 // Khóa đứng yên, giống lệnh freeze của các máy chủ Prop Hunt trong CS: giữ nguyên vị trí và hướng xoay, chỉ còn máy quay là xoay được
 function hold(v = !app.lockd) {
-  if (app.role !== 'hider' || !app.body || app.boss || (app.phase !== 'hide' && app.phase !== 'hunt')) return
+  if (app.pz || app.role !== 'hider' || !app.body || app.boss || (app.phase !== 'hide' && app.phase !== 'hunt')) return
   if (v && app.form < 0) return toast('Biến thành đồ vật rồi mới khóa được')
   app.lockd = v; app.nudge = performance.now(); snd.play('lock'); hud()
   toast(v ? `Đã khóa đứng yên. ${input.touch ? 'Chạm Khóa' : 'Bấm E'} lần nữa để mở` : 'Đã mở khóa')
@@ -411,6 +423,7 @@ function aimProp() {
   return best
 }
 function morph() {
+  if (app.pz) return
   if (app.phase !== 'hide' && app.phase !== 'hunt') return
   if (app.stun > 0) return
   if (app.lockd) return toast(`Đang khóa. ${input.touch ? 'Chạm Khóa' : 'Bấm E'} để mở rồi hãy biến hình`)
@@ -425,7 +438,7 @@ function morph() {
   view.poof(app.body.x, app.body.y, app.body.z, '#ffffff', 16); snd.play('poof'); app.dist = Math.min(app.dist, 1.4); hud()
 }
 function shoot() {
-  if (app.phase !== 'hunt' || app.stun > 0 || app.cd > 0) return
+  if (app.pz || app.phase !== 'hunt' || app.stun > 0 || app.cd > 0) return
   app.cd = RULES.shotGap
   const b = app.body, o = [b.x, b.y + 1.32, b.z], d = dirOf(app.yaw, app.pitch)
   const a = castShot(app.map.world, o, d, app.states.filter(s => s.role === 'hider'), app.full.dc || [])
@@ -436,6 +449,7 @@ function shoot() {
 function stepMe(dt) {
   const b = app.body, i = input.read()
   if (!b || !app.map) return
+  if (app.pz) { app.vx = app.vz = 0; app.moving = false; return } // ván đang tạm dừng
   const s = (input.touch ? 0.0042 : 0.0023) * opt.sens, fine = app.role === 'hunter' ? 1 : 1.1
   if (!app.boss) { app.yaw = wrapPi(app.yaw - i.dx * s * fine); app.pitch = clamp(app.pitch - (opt.inv ? -1 : 1) * i.dy * s * fine, app.role === 'hunter' ? -1.45 : -1.25, app.role === 'hunter' ? 1.3 : 0.75) }
   app.mdx = i.dx; app.mdy = i.dy
@@ -623,7 +637,7 @@ function hud() {
   const ch = app.ch || me.ch || [0, 0], key = [hunter, S.skill, ch, app.lockd].join()
   if (keyState === key) return
   keyState = key
-  const ks = hunter ? [['W A S D', 'Di chuyển'], ['Chuột trái', 'Bắn'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', 'Che màn hình']] : [['W A S D', 'Di chuyển'], ['Chuột trái', 'Biến hình'], ['Q R', 'Xoay'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', 'Che màn hình']]
+  const ks = hunter ? [['W A S D', 'Di chuyển'], ['Chuột trái', 'Bắn'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', app.solo || !S.alarm ? 'Che màn hình' : 'Báo động']] : [['W A S D', 'Di chuyển'], ['Chuột trái', 'Biến hình'], ['Q R', 'Xoay'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', app.solo || !S.alarm ? 'Che màn hình' : 'Báo động']]
   $('#keys').replaceChildren(...ks.map(([k, v]) => el('div', {}, v, el('kbd', {}, k))))
   // ô kỹ năng: phím, tên, số lượt còn lại, thời gian hồi
   const list = hunter ? (S.skill ? [['radar', 'F', 'Máy dò', null, () => app.rdc / K().radarGap]] : []) : [['lock', 'E', app.lockd ? 'Đang khóa' : 'Khóa', null, null], ...(S.skill ? [['decoy', 'F', 'Mồi giả', ch[0], () => app.dcd / decoyGap(S), () => app.dcd], ['smoke', 'G', 'Bom khói', ch[1]]] : []), ['taunt', 'T', 'Trêu +10', null, () => app.tauntAt ? 1 - (performance.now() - app.tauntAt) / (RULES.tauntGap * 1000) : 0]]
@@ -634,8 +648,23 @@ function hud() {
   p1.classList.toggle('off', !hunter && !ch[0] && !(app.dcd > 0)); p2.classList.toggle('off', !ch[1])
 }
 let lastSec = -1
+// Màn tạm dừng sau báo động: che kín để không ai ngắm trước, ghi rõ đang chờ ai
+function pauseUi(f) {
+  const e = $('#pause'), z = app.pz; if (e.hidden === !!z) e.hidden = !z
+  if (!z) return
+  const w = f.pl.filter(p => !p.bot && p.cv && p.id !== app.id), n = Math.ceil(z[1]), run = z[1] < RULES.count, me = mine()
+  const k = [run && n, w.map(p => p.n), z[0], Math.ceil(RULES.wait - z[2])].join('|'); if (e.dataset.k === k) return
+  e.dataset.k = k; const who = me && z[0] === me.n ? 'Bạn' : nameOf(z[0], 30)
+  if (run) snd.play('tick')
+  e.replaceChildren(el('div', {}, el('p', {}, run ? 'Chơi tiếp sau' : 'Ván đang tạm dừng'), run ? el('b', {}, String(n)) : el('span', { class: 'ic' }),
+    el('p', { class: 'sm' }, `${who} vừa báo động nên cả phòng mở bảng tính.`),
+    run ? null : el('p', { class: 'sm' }, w.length ? `Đang chờ ${w.length} người: ${w.map(p => short(p.name, 20)).join(', ')}` : 'Đang chờ mọi người quay lại'),
+    !run && z[2] > 0 && w.length ? el('p', { class: 'sm' }, `Tự chơi tiếp sau ${Math.max(1, Math.ceil(RULES.wait - z[2]))} giây`) : null))
+  const ic = e.querySelector('.ic'); if (ic) ic.innerHTML = ICONS.pause
+}
 function hudFast() {
   const f = app.full, me = mine(); if (!me) return
+  pauseUi(f); if (app.pz) { app.near = 0; $('#danger').style.opacity = 0; return }
   $('#time').textContent = mmss(app.tl); $('.clock').classList.toggle('hot', app.tl < 30 && f.ph === 'hunt')
   const s = Math.ceil(app.tl); if (s !== lastSec) { lastSec = s; if ((f.ph === 'hide' && s <= 5) || (f.ph === 'hunt' && s <= 10)) if (s > 0) snd.play('tick') }
   if (f.ph === 'result') { const c = $('#cd'); if (c) c.textContent = `Ván mới sau ${Math.max(0, s)} giây` }
@@ -714,7 +743,7 @@ function home(m) {
 }
 function joining(m) {
   const body = app.fullRoom ? [el('h2', {}, `Phòng đã đủ ${RULES.max} người`), el('p', { class: 'note' }, 'Chờ có người rời phòng, hoặc tạo phòng mới.')]
-    : app.slow ? [el('h2', {}, 'Chưa tìm thấy phòng ' + app.code), el('p', { class: 'note' }, 'Kiểm tra lại mã và chắc chắn người tạo phòng vẫn đang mở trang. Nếu mã đúng, mạng của bạn có thể đang chặn kết nối.'), el('div', { class: 'foot' }, el('button', { class: 'btn go', on: { click: netTest } }, 'Kiểm tra mạng'))]
+    : app.slow ? [el('h2', {}, 'Chưa tìm thấy phòng ' + app.code), el('p', { class: 'note' }, 'Kiểm tra lại mã và chắc chắn người tạo phòng vẫn đang mở trang. Nếu mã đúng, mạng của bạn có thể đang chặn kết nối. Game vừa có bản mới thì cả hai bên cần tải lại trang.'), el('div', { class: 'foot' }, el('button', { class: 'btn go', on: { click: netTest } }, 'Kiểm tra mạng'))]
       : [el('h2', {}, 'Đang tìm phòng ' + app.code), el('p', { class: 'note' }, 'Thường mất từ 2 đến 10 giây.')]
   m.replaceChildren(card('', [el('b', { class: 'cut' }, app.name)], ...body, el('div', { class: 'foot' }, el('button', { class: 'btn full', on: { click: goHome } }, 'Về trang đầu'))))
 }
@@ -742,7 +771,7 @@ function lobby(m) {
         el('div', { class: 'maph' }, el('b', {}, `Map: ${S.maps.length}/${THEME_IDS.length}`), el('small', {}, host ? 'Bấm để chọn hoặc bỏ. Mỗi ván đổi một map' : 'Mỗi ván đổi một map')),
         el('div', { class: 'maps' }, THEME_IDS.map(mapCard)),
         el('div', { class: 'set' }, el('span', {}, 'Đổi đồ bắt buộc', el('small', {}, S.swap ? `Mỗi hình chỉ giữ được ${S.swap} giây` : 'Giữ một hình bao lâu cũng được')), seg(() => S.swap, v => { g.set.swap = v }, [[0, 'Tắt'], [30, '30s'], [45, '45s'], [60, '60s']])),
-        sw('skill', 'Kỹ năng', `Mồi giả (hồi ${decoyGap(S)} giây), bom khói, máy dò`), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'),
+        sw('skill', 'Kỹ năng', `Mồi giả (hồi ${decoyGap(S)} giây), bom khói, máy dò`), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'), app.solo ? null : sw('alarm', 'Báo động cả phòng', input && input.touch ? 'Một người bật bảng tính thì mọi máy cùng hiện, ván tạm dừng' : 'Một người nhấn ` thì mọi máy hiện bảng tính, ván tạm dừng'),
         el('div', { class: 'set' }, el('span', {}, 'Độ khó của bot'), seg(() => S.lv, v => { g.set.lv = v }, [[0, 'Dễ'], [1, 'Vừa'], [2, 'Khó']])))),
     el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'), el('button', { class: 'btn hm', on: { click: help } }, 'Cách chơi'), host ? el('button', { class: 'btn go', on: { click: () => { snd.initAudio(); app.game.start(); pushFull(); if (input.touch) { app.wide = true; lockWide() } else input.lock() } } }, 'Bắt đầu') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Chờ chủ phòng bắt đầu'))))
   m.scrollTop = y
@@ -779,7 +808,7 @@ function help() {
     el('p', {}, el('b', {}, 'Khóa đứng yên.'), ' Núp xong thì bấm E: lỡ chạm phím hay lăn chuột cũng không nhúc nhích, chỉ còn nhìn quanh. Bấm E lần nữa để mở.'),
     el('p', { class: 'r' }, el('b', {}, 'Cúp điện.'), ` Cả map tối đen ${RULES.dark} giây. Thợ săn phải soi đèn pin, người trốn nhìn thấy luồng đèn đang quét tới đâu.`),
     el('p', {}, 'Trốn được 1 giây là 1 điểm, gấp đôi khi thợ săn ở gần. Sống tới cùng thêm 50 điểm. Bắt một người được 60 điểm.')),
-    el('div', { class: 'ktab' }, ...[['W A S D', 'Di chuyển (điện thoại: vuốt nửa trái màn hình)'], ['Chuột trái', 'Biến hình hoặc bắn'], ['E', 'Khóa đứng yên, bấm lại để mở'], ['F', 'Mồi giả, hoặc máy dò nếu là thợ săn'], ['G', 'Bom khói'], ['Q R', 'Xoay món đồ, hoặc lăn chuột'], ['Space', 'Nhảy, kể cả nhảy lên bàn'], ['T', 'Trêu thợ săn, +10 điểm'], ['M', 'Phóng to bản đồ'], ['Esc', 'Menu tạm nghỉ, hiện lại con trỏ'], ['` (dưới Esc)', 'Hiện bảng tính che màn hình. Bấm lại để chơi tiếp. Điện thoại: chạm 3 ngón tay']].flatMap(([a, b]) => [el('kbd', {}, a), el('span', {}, b)])), closeBtn('Đã hiểu'))
+    el('div', { class: 'ktab' }, ...[['W A S D', 'Di chuyển (điện thoại: vuốt nửa trái màn hình)'], ['Chuột trái', 'Biến hình hoặc bắn'], ['E', 'Khóa đứng yên, bấm lại để mở'], ['F', 'Mồi giả, hoặc máy dò nếu là thợ săn'], ['G', 'Bom khói'], ['Q R', 'Xoay món đồ, hoặc lăn chuột'], ['Space', 'Nhảy, kể cả nhảy lên bàn'], ['T', 'Trêu thợ săn, +10 điểm'], ['M', 'Phóng to bản đồ'], ['Esc', 'Menu tạm nghỉ, hiện lại con trỏ'], ['` (dưới Esc)', 'Báo động: mọi máy trong phòng cùng hiện bảng tính, ván tạm dừng. Bấm lại để tắt ở máy mình, đủ người quay lại thì đếm ngược rồi chơi tiếp. Điện thoại: chạm 3 ngón tay']].flatMap(([a, b]) => [el('kbd', {}, a), el('span', {}, b)])), closeBtn('Đã hiểu'))
 }
 function settings() {
   if (input) input.unlock()
