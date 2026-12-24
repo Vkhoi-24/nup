@@ -62,14 +62,14 @@ const SHEETS = [['KQKD 2026', pnl], ['Dòng tiền', cash], ['Công nợ', ar]]
 export class Sheet {
   constructor(root, onClose) {
     this.root = root; this.onClose = onClose; this.i = 0; this.data = SHEETS.map(() => null); this.sel = 'C7'
-    root.innerHTML = `<div class="xl-title"><span class="xl-ico"></span><b>KQKD_2026_v3_final.xlsx</b><i>Đã lưu</i></div>
+    root.innerHTML = `<div class="xl-title"><span class="xl-ico"></span><b>KQKD_2026_v3_final.xlsx</b><i>Đã lưu</i><button class="xl-done">Xong</button></div>
 <div class="xl-tabs"><button class="xl-back">Tệp</button><span class="on">Trang đầu</span><span>Chèn</span><span>Bố trí trang</span><span>Công thức</span><span>Dữ liệu</span><span>Xem lại</span><span>Xem</span></div>
 <div class="xl-rib"><div><u>Dán</u></div><div><em>Calibri</em><em class="s">11</em><b>B</b><b class="i">I</b><b class="u">U</b></div><div><s></s><s class="c"></s><s class="r"></s></div><div><em>Số</em><b>%</b><b>,</b></div><div><u>Σ Tính tổng</u><u>Sắp xếp và lọc</u></div></div>
 <div class="xl-fx"><span class="nm">C7</span><span class="fx">fx</span><input spellcheck="false" autocomplete="off" aria-label="Thanh công thức"></div>
 <div class="xl-grid" tabindex="0"><table></table></div>
 <div class="xl-foot"><div class="xl-sheets"></div><span class="st">Sẵn sàng</span></div>`
     this.grid = root.querySelector('.xl-grid'); this.tbl = root.querySelector('table'); this.fx = root.querySelector('input'); this.nm = root.querySelector('.nm'); this.st = root.querySelector('.st')
-    root.querySelector('.xl-back').onclick = () => this.onClose()
+    root.querySelector('.xl-back').onclick = root.querySelector('.xl-done').onclick = () => this.onClose()
     const s = root.querySelector('.xl-sheets')
     SHEETS.forEach(([n], i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => this.show(i); s.append(b) })
     this.tbl.addEventListener('pointerdown', e => { const td = e.target.closest('td'); if (td && td.dataset.k) { this.pick(td.dataset.k); this.grid.focus({ preventScroll: true }) } })
@@ -87,7 +87,7 @@ export class Sheet {
     this.pick(this.sel); this.grid.scrollLeft = 0; this.grid.scrollTop = 0
   }
   // who: tên người vừa báo động, ghi như đang cùng sửa tệp để người ngoài nhìn vào không thấy lạ
-  open(who, how) { this.root.querySelector('.xl-title i').textContent = who ? `${who} đang chỉnh sửa · ${how} để đóng` : 'Đã lưu'; this.root.hidden = false; if (!this.tbl.rows.length) this.show(0); this.grid.focus({ preventScroll: true }) }
+  open(who, touch) { this.root.querySelector('.xl-title i').textContent = `${who ? who + ' đang chỉnh sửa' : 'Đã lưu'} · ${touch ? 'chạm Xong' : 'Esc'} để đóng`; this.root.hidden = false; if (!this.tbl.rows.length) this.show(0); this.grid.focus({ preventScroll: true }) }
   close() { this.root.hidden = true }
   cell(k) { return this.tbl.querySelector(`td[data-k="${k}"]`) }
   pick(k) {

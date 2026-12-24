@@ -6,7 +6,7 @@ export class MiniMap {
   set(map) { this.map = map; this.lay = {}; this.seen = new Set(); this.at = -1; this.rad = null; this.toggle(false) }
   toggle(v = !this.big) { this.big = v; this.root.classList.toggle('big', v) }
   size() {
-    const m = this.map, touch = document.body.classList.contains('touch'), w = this.big ? Math.min(scr.w * 0.82, scr.h * 0.62 * (m.W / m.D), 980) : touch ? (scr.w < 560 ? 132 : 150) : Math.min(232, scr.w * 0.2)
+    const m = this.map, touch = document.body.classList.contains('touch'), w = this.big ? Math.min(scr.w * 0.82, scr.h * 0.62 * (m.W / m.D), 980) : touch ? (scr.h <= 500 ? 112 : scr.w < 560 ? 132 : 150) : Math.min(232, scr.w * 0.2)
     const r = Math.min(2, devicePixelRatio || 1); return { w: Math.round(w), h: Math.round((w * m.D) / m.W), r }
   }
   layer(s, Y) { // phần tĩnh, vẽ một lần cho mỗi cỡ và mỗi tầng

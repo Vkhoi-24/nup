@@ -7,8 +7,8 @@ export class Input {
   constructor(canvas, pad, on) {
     Object.assign(this, { canvas, pad, on, keys: new Set(), mx: 0, mz: 0, dx: 0, dy: 0, jump: false, live: false, locked: false, touch: matchMedia('(pointer: coarse)').matches, noLock: false, fails: 0, cur: null, at: performance.now() })
     addEventListener('keydown', e => {
-      if (e.code === 'Backquote') { e.preventDefault(); if (!e.repeat) on.boss(); return }
-      if (on.bossOn()) return
+      if (e.code === 'Backquote') { e.preventDefault(); if (!e.repeat) on.boss(); return } // chỉ bật: hoảng quá bấm hai lần cũng không bị tắt
+      if (on.bossOn()) { if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) on.bossOff() } return }
       if (e.target instanceof HTMLInputElement) return
       if (!this.live) return
       if (on.paused()) { if (!['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyE', 'KeyF', 'KeyG'].includes(e.code) || e.repeat) return; on.resume(); if (e.code === 'Escape') return }
@@ -82,7 +82,8 @@ export class Input {
     const R = 46
     c.addEventListener('touchstart', e => {
       this.setTouch()
-      if (e.touches.length >= 3) { e.preventDefault(); this.on.boss(); return }
+      const now = performance.now(); if (e.targetTouches.length === e.changedTouches.length) this.t0 = now
+      if (e.targetTouches.length >= 3 && now - this.t0 < 350) { e.preventDefault(); this.on.boss(); return } // ba ngón đặt xuống cùng lúc, để vừa đi vừa ngắm vừa bấm nút không bị báo động nhầm
       if (!this.live) return
       e.preventDefault()
       for (const t of e.changedTouches) {
@@ -110,7 +111,7 @@ export class Input {
     c.addEventListener('touchend', end); c.addEventListener('touchcancel', end)
     // ngón tay đặt trên nút rồi kéo thì vẫn xoay máy quay, vì màn hình ngang nhỏ nên nút chiếm nhiều chỗ
     this.pad.addEventListener('touchmove', drag, { passive: false }); this.pad.addEventListener('touchend', end); this.pad.addEventListener('touchcancel', end)
-    this.pad.querySelectorAll('button').forEach(b => b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); this.setTouch(); const t = e.changedTouches[0]; if (!look) { const [X, Y] = pt(t); look = { id: t.identifier, x: X, y: Y } } const k = b.dataset.k; if (k === 'jump') this.jump = true; else if (k === 'act') this.on.act(); else if (k === 'turn') this.on.turn(1); else if (k === 'taunt') this.on.taunt(); else if (k === 'hold') this.on.hold(); else if (k === 's0') this.on.skill(0); else if (k === 's1') this.on.skill(1) }, { passive: false }))
+    this.pad.querySelectorAll('button').forEach(b => b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); this.setTouch(); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 160); const t = e.changedTouches[0]; if (!look) { const [X, Y] = pt(t); look = { id: t.identifier, x: X, y: Y } } const k = b.dataset.k; if (k === 'jump') this.jump = true; else if (k === 'act') this.on.act(); else if (k === 'turn') this.on.turn(1); else if (k === 'taunt') this.on.taunt(); else if (k === 'hold') this.on.hold(); else if (k === 's0') this.on.skill(0); else if (k === 's1') this.on.skill(1) }, { passive: false }))
   }
   setTouch() { if (!this.touch) { this.touch = true; this.on.lock(false); this.on.turned() } document.body.classList.add('touch') }
   read() {

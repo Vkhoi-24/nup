@@ -41,19 +41,22 @@ const K = () => tune((app.full && app.full.aid) || 0) // các mốc thời gian 
 const icon = document.querySelector('link[rel=icon]'); icon.href = ICON_GAME
 let view, input
 const mini = new MiniMap($('#mini'))
-const sheet = new Sheet($('#sheet'), () => boss(false))
+const sheet = new Sheet($('#sheet'), () => bossOff())
 
 // ============ nút che màn hình ============
 // who: người bấm báo động ở máy khác. Không có who nghĩa là chính mình bấm, và mình báo cho cả phòng
 function boss(on, who) {
+  if (on === app.boss) return
   if (on && !who && app.full && app.full.set.alarm && mine()) act({ a: 'alarm' })
   app.boss = on
   snd.setBoss(on)
   document.title = on ? 'KQKD_2026_v3_final.xlsx' : 'Núp'
   icon.href = on ? ICON_SHEET : ICON_GAME
-  if (on) { input.unlock(); input.reset(); sheet.open(who, input.touch ? 'chạm Tệp' : 'nhấn `') } else { sheet.close(); input.grab() }
+  if (on) { input.unlock(); input.reset(); app.onAt = performance.now(); sheet.open(who, input.touch) } else { app.offAt = performance.now(); sheet.close(); input.grab() }
   hint()
 }
+// Nút Xong trên điện thoại nằm gần nút Báo động, nên cú chạm thừa ngay sau khi báo động không được tính
+function bossOff() { if (input.touch && performance.now() - app.onAt < 700) return; boss(false) }
 
 // ============ phòng ============
 const isHost = () => !!app.game
@@ -420,9 +423,9 @@ function ear(v) { // vòng cung chỉ hướng tiếng động, để chơi đư
 
 // ============ điều khiển nhân vật ============
 input = new Input($('#c'), $('#pad'), {
-  boss: () => boss(!app.boss), bossOn: () => app.boss,
+  boss: () => boss(true), bossOff: () => bossOff(), bossOn: () => app.boss,
   lock: () => hint(), turned: () => turned(), tap: () => { if (!app.wide) { app.wide = true; lockWide() } },
-  esc: () => { if (!app.boss && app.screen === 'game') pause() }, paused: () => !$('#modal').hidden && !!$('#modal').dataset.pause, resume: () => { if (!$('#modal').hidden) closeModal() }, mute: () => { mute(); toast(snd.isMuted() ? 'Đã tắt tiếng' : 'Đã bật tiếng') },
+  esc: () => { if (!app.boss && performance.now() - (app.offAt || -1e9) > 500 && app.screen === 'game') pause() }, paused: () => !$('#modal').hidden && !!$('#modal').dataset.pause, resume: () => { if (!$('#modal').hidden) closeModal() }, mute: () => { mute(); toast(snd.isMuted() ? 'Đã tắt tiếng' : 'Đã bật tiếng') },
   playing: () => app.screen === 'game' && !app.boss && !$('#menu').children.length && $('#modal').hidden,
   hold: () => hold(), map: () => { if (app.screen === 'game') mini.toggle() },
   act: () => { snd.initAudio(); if (!app.body || app.boss) return; app.role === 'hunter' ? shoot() : app.role === 'ice' ? sos() : morph() },
@@ -706,6 +709,7 @@ function hud() {
   $('#me .swap').hidden = hunter || ice || !S.swap || f.ph !== 'hunt'
   $('#cross').className = hunter ? '' : 'hider'
   $('#me .lk').hidden = !app.lockd; document.body.classList.toggle('lockd', !!app.lockd); $('#pad [data-k=hold]').hidden = hunter; $('#pad [data-k=hold]').textContent = app.lockd ? 'Mở' : 'Khóa'
+  $('.tools [data-t=boss] em').textContent = alarmOn() ? 'Báo động' : 'Che màn'
   $('#pad [data-k=act]').textContent = hunter ? 'Bắn' : ice ? 'Cứu!' : 'Biến'; $('#pad [data-k=act]').classList.toggle('off', !hunter && !ice && !canMorph())
   const ch = app.ch || me.ch || [0, 0], key = [app.role, S.skill, S.ammo, ch, app.lockd, canMorph()].join()
   if (keyState === key) return
@@ -784,6 +788,11 @@ function mute() { snd.initAudio(); snd.setMuted(!snd.isMuted()); document.body.c
 $('#mini').addEventListener('pointerdown', e => { e.preventDefault(); mini.toggle() })
 document.querySelector('.tools').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.blur(); const t = b.dataset.t; if (t === 'boss') boss(true); if (t === 'mute') mute(); if (t === 'menu') pause() })
 
+// Điện thoại: nhận ngay lúc ngón tay chạm xuống. Đợi click thì khi tay kia đang giữ cần di chuyển, trình duyệt sẽ không báo
+$('.tools [data-t=boss]').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); input.setTouch(); boss(true) }, { passive: false })
+const alarmOn = () => !!app.full && !app.solo && app.full.set.alarm
+const alarmBtn = () => input.touch ? el('button', { class: 'btn alarm', title: 'Hiện bảng tính', on: { click: () => boss(true) } }, alarmOn() ? 'Báo động' : 'Che màn') : null
+
 // ============ màn hình menu ============
 const wideNote = () => (input && input.touch && innerHeight > innerWidth ? ' Vào ván thì cầm ngang máy, màn hình tự xoay theo.' : '')
 const card = (cls, strip, ...kids) => el('section', { class: 'card ' + (cls || '') }, el('div', { class: 'strip' }, el('span', { class: 'hole' }), ...strip), el('div', { class: 'in' }, kids))
@@ -861,7 +870,7 @@ function lobby(m) {
         el('div', { class: 'set' }, el('span', {}, 'Đổi đồ bắt buộc', el('small', {}, S.swap ? `Mỗi hình chỉ giữ được ${swapGap(S)} giây` : 'Giữ một hình bao lâu cũng được')), seg(() => S.swap, v => { g.set.swap = v }, [[0, 'Tắt'], [30, '30s'], [45, '45s'], [60, '60s']])),
         sw('skill', 'Kỹ năng', `Mồi giả (hồi ${decoyGap(S)} giây), bom khói, máy dò`), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'), sw('ammo', 'Đạn có hạn', `Băng ${RULES.ammo} viên. Hết đạn: ${RULES.reload} giây thay băng, đồ giả quanh đó giật mình kêu lên. Người trốn phải đổi đồ sớm hơn`), app.solo ? null : sw('alarm', 'Báo động cả phòng', input && input.touch ? 'Một người bật bảng tính thì mọi máy cùng hiện, ván tạm dừng' : 'Một người nhấn ` thì mọi máy hiện bảng tính, ván tạm dừng'),
         el('div', { class: 'set' }, el('span', {}, 'Độ khó của bot'), seg(() => S.lv, v => { g.set.lv = v }, [[0, 'Dễ'], [1, 'Vừa'], [2, 'Khó']])))),
-    el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'), el('button', { class: 'btn hm', on: { click: help } }, 'Cách chơi'), host ? el('button', { class: 'btn go', on: { click: () => { snd.initAudio(); app.game.start(); pushFull(); if (input.touch) { app.wide = true; lockWide() } else input.lock() } } }, 'Bắt đầu') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Chờ chủ phòng bắt đầu'))))
+    el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'), alarmBtn(), el('button', { class: 'btn hm', on: { click: help } }, 'Cách chơi'), host ? el('button', { class: 'btn go', on: { click: () => { snd.initAudio(); app.game.start(); pushFull(); if (input.touch) { app.wide = true; lockWide() } else input.lock() } } }, 'Bắt đầu') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Chờ chủ phòng bắt đầu'))))
   m.scrollTop = y
 }
 function results(m) {
@@ -876,7 +885,7 @@ function results(m) {
     el('div', { class: 'res' }, by.map(p => el('div', { class: p === me ? 'self' : '' }, ava(p), el('span', { class: 'n', title: p.name, style: `--w:${Math.round((clamp(p.rs, 0, best) / best) * 100)}%` }, el('b', {}, p.name), el('small', {}, p.first ? `thợ săn, bắt ${p.got}` : p.role === 'hider' ? 'trốn được' : p.role === 'ice' ? 'đang đóng băng' : p.got ? `bị bắt, bắt lại ${p.got}` : 'bị bắt')), el('span', { class: 'p' }, '+' + p.rs), el('span', { class: 't' }, String(p.score))))),
     fin && f.res.aw && f.res.aw.length ? el('div', { class: 'aw' }, f.res.aw.map(([t, n, d]) => el('div', {}, el('b', {}, t), el('span', {}, el('i', { style: 'background:' + PLAYER_COLORS[(app.by.get(n) || { color: 0 }).color % 10] }), nameOf(n)), el('small', {}, d)))) : null,
     !fin && f.nx ? el('div', { class: 'next', style: THUMBS[f.nx[0]] ? `background-image:linear-gradient(90deg,rgba(39,50,63,.9),rgba(39,50,63,.15)),url(${THUMBS[f.nx[0]]})` : '' }, el('small', {}, 'Ván sau'), el('b', {}, THEMES[f.nx[0]].name)) : null,
-    el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'),
+    el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'), alarmBtn(),
       fin ? (isHost() ? el('button', { class: 'btn go', on: { click: () => { app.game.toLobby(); pushFull() } } }, 'Về phòng chờ') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Chờ chủ phòng'))
         : isHost() ? el('button', { class: 'btn go', on: { click: () => { app.game.t = 0; if (!input.touch) input.lock() } } }, 'Ván tiếp theo') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Ván mới tự bắt đầu'))))
   hint()
@@ -900,7 +909,7 @@ function help() {
     el('p', {}, el('b', {}, 'Tầng lầu.'), ' Map nào cũng có lầu với hai cầu thang. Nhảy qua lan can là xuống tầng dưới. Máy dò chỉ dò tầng đang đứng.'),
     el('p', { class: 'r' }, el('b', {}, 'Cúp điện.'), ` Cả map tối đen ${RULES.dark} giây. Thợ săn phải soi đèn pin, người trốn nhìn thấy luồng đèn đang quét tới đâu.`),
     el('p', {}, 'Trốn được 1 giây là 1 điểm, gấp đôi khi thợ săn ở gần. Sống tới cùng thêm 50 điểm. Bắt một người được 60 điểm.')),
-    el('div', { class: 'ktab' }, ...[['W A S D', 'Di chuyển (điện thoại: vuốt nửa trái màn hình)'], ['Chuột trái', 'Biến hình hoặc bắn'], ['E', 'Khóa đứng yên, bấm lại để mở'], ['F', 'Mồi giả, hoặc máy dò nếu là thợ săn'], ['G', 'Bom khói'], ['Q R', 'Xoay món đồ, hoặc lăn chuột'], ['Space', 'Nhảy, kể cả nhảy lên bàn'], ['T', 'Trêu thợ săn, +10 điểm'], ['M', 'Phóng to bản đồ'], ['Esc', 'Menu tạm nghỉ, hiện lại con trỏ'], ['` (dưới Esc)', 'Báo động: mọi máy trong phòng cùng hiện bảng tính, ván tạm dừng. Bấm lại để tắt ở máy mình, đủ người quay lại thì đếm ngược rồi chơi tiếp. Điện thoại: chạm 3 ngón tay']].flatMap(([a, b]) => [el('kbd', {}, a), el('span', {}, b)])), closeBtn('Đã hiểu'))
+    el('div', { class: 'ktab' }, ...[['W A S D', 'Di chuyển (điện thoại: vuốt nửa trái màn hình)'], ['Chuột trái', 'Biến hình hoặc bắn'], ['E', 'Khóa đứng yên, bấm lại để mở'], ['F', 'Mồi giả, hoặc máy dò nếu là thợ săn'], ['G', 'Bom khói'], ['Q R', 'Xoay món đồ, hoặc lăn chuột'], ['Space', 'Nhảy, kể cả nhảy lên bàn'], ['T', 'Trêu thợ săn, +10 điểm'], ['M', 'Phóng to bản đồ'], ['Esc', 'Menu tạm nghỉ, hiện lại con trỏ'], ['` (dưới Esc)', 'Báo động: mọi máy trong phòng cùng hiện bảng tính, ván tạm dừng. An toàn rồi thì bấm Esc để thoát, đủ người quay lại thì đếm ngược rồi chơi tiếp. Điện thoại: chạm nút Báo động, thoát bằng nút Xong']].flatMap(([a, b]) => [el('kbd', {}, a), el('span', {}, b)])), closeBtn('Đã hiểu'))
 }
 function settings() {
   if (input) input.unlock()
@@ -915,7 +924,7 @@ function settings() {
 function pause() {
   input.unlock()
   modal(el('h2', {}, app.solo ? 'Tạm nghỉ' : 'Phòng ' + app.code), app.net && !isHost() ? el('p', { class: 'note', style: 'margin:0 0 14px' }, `Kết nối ${app.net.pathOf(app.host) === 'relay' ? 'dự phòng' : 'trực tiếp'}${app.ping ? ', độ trễ ' + Math.round(app.ping) + ' ms' : ''}`) : null,
-    el('div', { class: 'foot', style: 'flex-wrap:wrap' }, el('button', { class: 'btn', on: { click: settings } }, 'Cài đặt'), el('button', { class: 'btn', on: { click: help } }, 'Cách chơi'), input.touch ? null : el('button', { class: 'btn', on: { click: e => { mute(); e.target.textContent = snd.isMuted() ? 'Bật tiếng' : 'Tắt tiếng' } } }, snd.isMuted() ? 'Bật tiếng' : 'Tắt tiếng'), el('button', { class: 'btn', on: { click: () => { closeModal(); goHome() } } }, 'Rời phòng'), closeBtn('Chơi tiếp')), !input.touch && app.screen === 'game' ? el('p', { class: 'note' }, 'Bấm Esc hoặc một phím di chuyển để chơi tiếp ngay. Ván vẫn đang chạy.') : null)
+    el('div', { class: 'foot', style: 'flex-wrap:wrap' }, el('button', { class: 'btn', on: { click: settings } }, 'Cài đặt'), el('button', { class: 'btn', on: { click: help } }, 'Cách chơi'), input.touch ? null : el('button', { class: 'btn', on: { click: e => { mute(); e.target.textContent = snd.isMuted() ? 'Bật tiếng' : 'Tắt tiếng' } } }, snd.isMuted() ? 'Bật tiếng' : 'Tắt tiếng'), el('button', { class: 'btn', on: { click: () => { closeModal(); goHome() } } }, 'Rời phòng'), alarmBtn(), closeBtn('Chơi tiếp')), !input.touch && app.screen === 'game' ? el('p', { class: 'note' }, 'Bấm Esc hoặc một phím di chuyển để chơi tiếp ngay. Ván vẫn đang chạy.') : null)
   if (app.screen === 'game') $('#modal').dataset.pause = 1
 }
 function netTest() {
