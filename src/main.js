@@ -45,9 +45,20 @@ const sheet = new Sheet($('#sheet'), () => bossOff())
 
 // ============ nút che màn hình ============
 // who: người bấm báo động ở máy khác. Không có who nghĩa là chính mình bấm, và mình báo cho cả phòng
+// Ai bấm cũng báo, kể cả khi máy mình đang mở sẵn bảng tính: người khác có thể đã tắt rồi
+let ask = 0
+function shoutAlarm() {
+  const net = app.net, k = app.full.al ? app.full.al[0] : 0, i = Math.random().toString(36).slice(2, 9), t0 = performance.now(), id = ++ask
+  const go = () => {
+    const me = mine(); if (id !== ask || app.net !== net || !me || performance.now() - t0 > 9000) return
+    const al = app.full.al; if (al && al[0] > k && al[1] === me.n) return // chủ phòng đã nhận
+    act({ a: 'alarm', i }); if (!app.game) setTimeout(go, 600) // gói rơi hoặc đang đổi chủ phòng thì gửi lại
+  }
+  go()
+}
 function boss(on, who) {
+  if (on && !who && app.full && mine()) shoutAlarm()
   if (on === app.boss) return
-  if (on && !who && app.full && app.full.set.alarm && mine()) act({ a: 'alarm' })
   app.boss = on
   snd.setBoss(on)
   document.title = on ? 'KQKD_2026_v3_final.xlsx' : 'Núp'
@@ -714,7 +725,7 @@ function hud() {
   const ch = app.ch || me.ch || [0, 0], key = [app.role, S.skill, S.ammo, ch, app.lockd, canMorph()].join()
   if (keyState === key) return
   keyState = key
-  const ks = hunter ? [['W A S D', 'Di chuyển'], ['Chuột trái', 'Bắn'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', app.solo || !S.alarm ? 'Che màn hình' : 'Báo động']] : [['W A S D', 'Di chuyển'], ...(canMorph() ? [['Chuột trái', 'Biến hình']] : []), ['Q R', 'Xoay'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', app.solo || !S.alarm ? 'Che màn hình' : 'Báo động']]
+  const ks = hunter ? [['W A S D', 'Di chuyển'], ['Chuột trái', 'Bắn'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', app.solo ? 'Che màn hình' : 'Báo động']] : [['W A S D', 'Di chuyển'], ...(canMorph() ? [['Chuột trái', 'Biến hình']] : []), ['Q R', 'Xoay'], ['Space', 'Nhảy'], ['M', 'Bản đồ lớn'], ['Esc', 'Menu'], ['`', app.solo ? 'Che màn hình' : 'Báo động']]
   $('#keys').replaceChildren(...ks.map(([k, v]) => el('div', {}, v, el('kbd', {}, k))))
   // ô kỹ năng: phím, tên, số lượt còn lại, thời gian hồi
   const list = ice ? [['ice', 'T', 'Kêu cứu', null, () => app.sosAt ? 1 - (performance.now() - app.sosAt) / 3000 : 0]] : hunter ? [...(S.skill ? [['radar', 'F', 'Máy dò', null, () => app.rdc / K().radarGap]] : [])] : [['lock', 'E', app.lockd ? 'Đang khóa' : 'Khóa', null, null], ...(S.skill ? [['decoy', 'F', 'Mồi giả', ch[0], () => app.dcd / decoyGap(S), () => app.dcd], ['smoke', 'G', 'Bom khói', ch[1]]] : []), ['taunt', 'T', 'Trêu +10', null, () => app.tauntAt ? 1 - (performance.now() - app.tauntAt) / (RULES.tauntGap * 1000) : 0]]
@@ -790,7 +801,7 @@ document.querySelector('.tools').addEventListener('click', e => { const b = e.ta
 
 // Điện thoại: nhận ngay lúc ngón tay chạm xuống. Đợi click thì khi tay kia đang giữ cần di chuyển, trình duyệt sẽ không báo
 $('.tools [data-t=boss]').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); input.setTouch(); boss(true) }, { passive: false })
-const alarmOn = () => !!app.full && !app.solo && app.full.set.alarm
+const alarmOn = () => !!app.full && !app.solo
 const alarmBtn = () => input.touch ? el('button', { class: 'btn alarm', title: 'Hiện bảng tính', on: { click: () => boss(true) } }, alarmOn() ? 'Báo động' : 'Che màn') : null
 
 // ============ màn hình menu ============
@@ -868,7 +879,7 @@ function lobby(m) {
         el('div', { class: 'maph' }, el('b', {}, `Map: ${S.maps.length}/${THEME_IDS.length}`), el('small', {}, host ? 'Bấm để chọn hoặc bỏ. Mỗi ván đổi một map' : 'Mỗi ván đổi một map')),
         el('div', { class: 'maps' }, THEME_IDS.map(mapCard)),
         el('div', { class: 'set' }, el('span', {}, 'Đổi đồ bắt buộc', el('small', {}, S.swap ? `Mỗi hình chỉ giữ được ${swapGap(S)} giây` : 'Giữ một hình bao lâu cũng được')), seg(() => S.swap, v => { g.set.swap = v }, [[0, 'Tắt'], [30, '30s'], [45, '45s'], [60, '60s']])),
-        sw('skill', 'Kỹ năng', `Mồi giả (hồi ${decoyGap(S)} giây), bom khói, máy dò`), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'), sw('ammo', 'Đạn có hạn', `Băng ${RULES.ammo} viên. Hết đạn: ${RULES.reload} giây thay băng, đồ giả quanh đó giật mình kêu lên. Người trốn phải đổi đồ sớm hơn`), app.solo ? null : sw('alarm', 'Báo động cả phòng', input && input.touch ? 'Một người bật bảng tính thì mọi máy cùng hiện, ván tạm dừng' : 'Một người nhấn ` thì mọi máy hiện bảng tính, ván tạm dừng'),
+        sw('skill', 'Kỹ năng', `Mồi giả (hồi ${decoyGap(S)} giây), bom khói, máy dò`), sw('event', 'Sự kiện bất ngờ', 'Cúp điện, tổng đổi đồ, điểm danh'), sw('ammo', 'Đạn có hạn', `Băng ${RULES.ammo} viên. Hết đạn: ${RULES.reload} giây thay băng, đồ giả quanh đó giật mình kêu lên. Người trốn phải đổi đồ sớm hơn`),
         el('div', { class: 'set' }, el('span', {}, 'Độ khó của bot'), seg(() => S.lv, v => { g.set.lv = v }, [[0, 'Dễ'], [1, 'Vừa'], [2, 'Khó']])))),
     el('div', { class: 'foot' }, el('button', { class: 'btn', on: { click: goHome } }, 'Rời phòng'), alarmBtn(), el('button', { class: 'btn hm', on: { click: help } }, 'Cách chơi'), host ? el('button', { class: 'btn go', on: { click: () => { snd.initAudio(); app.game.start(); pushFull(); if (input.touch) { app.wide = true; lockWide() } else input.lock() } } }, 'Bắt đầu') : el('button', { class: 'btn', disabled: true, style: 'flex:1' }, 'Chờ chủ phòng bắt đầu'))))
   m.scrollTop = y

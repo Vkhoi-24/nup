@@ -15,5 +15,5 @@ S(c, 0); run(3); g.action('C', { a: 'alarm' }); [a, b, c].forEach(p => S(p, 1));
 S(b, 1); S(c, 1); run(1); ok('đang đếm ngược mà quá nửa che lại thì ngừng đếm', !!g.pz && g.pz.c === RULES.count); S(b, 0); S(c, 0); run(RULES.count + 0.2); ok('rồi chơi tiếp', !g.pz)
 run(3); g.action('A', { a: 'alarm' }); [a, b, c].forEach(p => S(p, 1)); run(1); const f = g.full(), h = Game.restore(JSON.parse(JSON.stringify(f)), new Map(), () => {}); ok('đổi chủ phòng khi đang dừng: vẫn dừng', !!h.pz && h.al[0] === g.al[0] && h.players.get('B').cv === 1)
 g.remove('A'); S(b, 0); S(c, 0); run(RULES.count + 1); ok('người báo động rời phòng thì ván không bị kẹt', !g.pz)
-g.set.alarm = false; run(3); const k = g.al[0]; g.action('B', { a: 'alarm' }); ok('tắt luật ở phòng chờ thì không báo cả phòng', !g.pz && g.al[0] === k)
+{ const k = g.al[0]; for (const p of [b, c]) { g.action(p.id, { a: 'alarm', i: 'x' }); g.action(p.id, { a: 'alarm', i: 'x' }) } ok('hai người bấm gần như cùng lúc: đều tính, gói gửi lại không tính thêm', g.al[0] === k + 2); g.action('B', { a: 'alarm', i: 'y' }); ok('bấm lại ngay vẫn báo', g.al[0] === k + 3 && !!g.pz) }
 console.log(bad ? bad + ' mục hỏng' : 'tất cả đạt'); process.exit(bad ? 1 : 0)

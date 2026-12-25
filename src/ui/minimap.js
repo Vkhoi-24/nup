@@ -6,8 +6,8 @@ export class MiniMap {
   set(map) { this.map = map; this.lay = {}; this.seen = new Set(); this.at = -1; this.rad = null; this.toggle(false) }
   toggle(v = !this.big) { this.big = v; this.root.classList.toggle('big', v) }
   size() {
-    const m = this.map, touch = document.body.classList.contains('touch'), w = this.big ? Math.min(scr.w * 0.82, scr.h * 0.62 * (m.W / m.D), 980) : touch ? (scr.h <= 500 ? 112 : scr.w < 560 ? 132 : 150) : Math.min(232, scr.w * 0.2)
-    const r = Math.min(2, devicePixelRatio || 1); return { w: Math.round(w), h: Math.round((w * m.D) / m.W), r }
+    const m = this.map, touch = document.body.classList.contains('touch'); let w = this.big ? Math.min(scr.w * 0.82, scr.h * 0.62 * (m.W / m.D), 980) : touch ? (scr.h <= 500 ? 112 : scr.w < 560 ? 132 : 150) : Math.min(232, scr.w * 0.2)
+    const r = Math.min(2, devicePixelRatio || 1); w = Math.min(w, (this.big ? 1e4 : touch ? (scr.h <= 500 ? 68 : 96) : Math.min(170, scr.h * 0.24)) * (m.W / m.D)); return { w: Math.round(w), h: Math.round((w * m.D) / m.W), r }
   }
   layer(s, Y) { // phần tĩnh, vẽ một lần cho mỗi cỡ và mỗi tầng
     const key = s.w + '|' + s.r + '|' + this.big + '|' + Y; if (this.lay.key === key) return this.lay.cv
@@ -18,6 +18,7 @@ export class MiniMap {
     if (U) { g.fillStyle = 'rgba(255,210,62,.85)'; for (const t of U.stairs) { const n = 6, h = ((t.z1 - t.z0) * k) / n; for (let i = 0; i < n; i++) g.fillRect(X(t.x0), Z(t.z0) + i * h + h * 0.2, (t.x1 - t.x0) * k, h * 0.55) } } // cầu thang
     if (U && !Y) { g.strokeStyle = 'rgba(255,210,62,.6)'; g.setLineDash([4, 3]); g.lineWidth = 1.2; for (const b of U.floors) g.strokeRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k); g.setLineDash([]) }
     for (const w of [...m.walls, ...(Y ? U.rails : [])]) if ((w.y0 || 0) === Y) { const low = w.kind !== 'outer' && w.kind !== 'edge' && w.h < 1.6; g.fillStyle = low ? 'rgba(251,247,238,.42)' : 'rgba(251,247,238,.95)'; const a = X(Math.max(-m.W / 2, w.x0)), b = Z(Math.max(-m.D / 2, w.z0)), q = X(Math.min(m.W / 2, w.x1)), e = Z(Math.min(m.D / 2, w.z1)), t = this.big ? 3 : 1.7; g.fillRect(Math.min(a, s.w - t), Math.min(b, s.h - t), Math.max(t, q - a), Math.max(t, e - b)) }
+    if (!Y) for (const o of m.slant || []) { const p = () => { g.beginPath(); for (const [x, z] of o.poly) g.lineTo(X(x), Z(z)); g.closePath() }; if (o.fix) { p(); g.fillStyle = 'rgba(22,28,36,.92)'; g.fill() } g.strokeStyle = o.low ? 'rgba(251,247,238,.5)' : 'rgba(251,247,238,.95)'; g.lineWidth = this.big ? 3 : 1.7; g.beginPath(); g.moveTo(X(o.a[0]), Z(o.a[1])); g.lineTo(X(o.b[0]), Z(o.b[1])); g.stroke() }
     if (this.big) { g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fbf7ee'; const done = new Set(); for (const z of m.zones) { if (z.y !== Y || (z.lane && done.has(z.name))) continue; done.add(z.name); const fs = Math.min(15, (z.w * k) / (z.name.length * 0.66)); if (z.w < 4 || fs < 8) continue; g.font = `700 ${fs}px "Be Vietnam Pro",sans-serif`; g.fillText(z.name, X(z.x), Z(z.z)) } }
     this.lay = { key, cv: c }; return c
   }

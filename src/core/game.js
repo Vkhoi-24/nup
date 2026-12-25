@@ -51,7 +51,7 @@ export function swapForm(map, form, high) {
 export class Game {
   constructor(emit) {
     this.emit = emit || (() => {})
-    this.set = { mode: 'classic', ammo: false, rounds: RULES.rounds, fill: 6, hunt: RULES.hunt, swap: RULES.swap, skill: true, event: true, alarm: true, lv: 1, maps: [...THEME_IDS] }
+    this.set = { mode: 'classic', ammo: false, rounds: RULES.rounds, fill: 6, hunt: RULES.hunt, swap: RULES.swap, skill: true, event: true, lv: 1, maps: [...THEME_IDS] }
     this.players = new Map()
     this.phase = 'lobby'; this.t = 0; this.round = 0; this.seed = 1; this.order = 0; this.rev = 0
     this.map = null; this.result = null; this.gone = new Map()
@@ -168,7 +168,7 @@ export class Game {
   action(id, a) {
     const p = this.players.get(id)
     if (!p) return
-    if (a.a === 'alarm') return this.alarm(p)
+    if (a.a === 'alarm') return this.alarm(p, a.i)
     if (this.pz) return
     if (a.a === 'shoot') this.shoot(p, a)
     else if (a.a === 'taunt') this.taunt(p, true, a.k)
@@ -180,9 +180,10 @@ export class Game {
   // ---- báo động ----
   // Một người bấm phím che màn hình thì mọi máy cùng hiện bảng tính. Ván phải dừng theo, nếu không phím này thành
   // cách che mắt thợ săn lúc sắp bị bắn, và ai tắt bảng tính trước sẽ được lợi.
-  alarm(p) {
-    if (!this.set.alarm || p.bot || (this.now || 0) - (p.al ?? -9) < 2) return
-    p.al = this.now || 0; this.al = [this.al[0] + 1, p.n]
+  // i: mã của lần bấm. Máy khách gửi lại tới khi chủ phòng nhận, nên cùng một mã chỉ tính một lần
+  alarm(p, i) {
+    if (p.bot || (i && p.ai === i)) return
+    p.ai = i; this.al = [this.al[0] + 1, p.n]
     if (this.phase !== 'lobby') { for (const q of this.players.values()) if (!q.bot) q.cv = 1; this.pz = { n: p.n, w: 0, c: RULES.count, t: 0 } }
     this.touch()
     this.emit({ e: 'alarm', k: this.al[0], n: p.n })

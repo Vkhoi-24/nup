@@ -3,11 +3,13 @@ import { scr, pt } from './screen.js'
 // Chuột có hai trạng thái. Bị trình duyệt giữ (locked): xoay không giới hạn. Đang thả ra (bấm Esc, chuyển cửa sổ rồi quay lại):
 // vẫn xoay chỉ bằng cách rê chuột, đưa sát mép thì xoay tiếp, và game tự giữ lại chuột ở lần bấm chuột hoặc bấm phím kế tiếp.
 // Con trỏ luôn ẩn khi đang chơi. Muốn bấm nút thì nhấn Esc: menu tạm nghỉ mở ra cùng con trỏ.
+// vài bàn phím đặt phím này ở vị trí khác, nên nhận cả theo ký tự
+export const isAlarm = e => e.code === 'Backquote' || e.key === '`' || e.key === '~'
 export class Input {
   constructor(canvas, pad, on) {
     Object.assign(this, { canvas, pad, on, keys: new Set(), mx: 0, mz: 0, dx: 0, dy: 0, jump: false, live: false, locked: false, touch: matchMedia('(pointer: coarse)').matches, noLock: false, fails: 0, cur: null, at: performance.now() })
     addEventListener('keydown', e => {
-      if (e.code === 'Backquote') { e.preventDefault(); if (!e.repeat) on.boss(); return } // chỉ bật: hoảng quá bấm hai lần cũng không bị tắt
+      if (isAlarm(e)) { e.preventDefault(); if (!e.repeat) on.boss(); return } // chỉ bật: hoảng quá bấm hai lần cũng không bị tắt
       if (on.bossOn()) { if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) on.bossOff() } return }
       if (e.target instanceof HTMLInputElement) return
       if (!this.live) return

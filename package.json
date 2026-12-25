@@ -1,11 +1,11 @@
 {
   "name": "nup",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Núp - game trốn tìm biến hình 3D chơi trên trình duyệt",
   "scripts": {
     "build": "node build.mjs",
     "thumbs": "node tools/thumbs.cjs",
-    "test": "node test/map.mjs && node test/stairs.mjs 4 && node test/models.mjs && node test/alarm.mjs && node test/modes.mjs && node test/sim.mjs 4 40 && node test/sim.mjs 6 30 && node test/sim.mjs 10 30",
+    "test": "node test/map.mjs && node test/stairs.mjs 4 && node test/under.mjs && node test/slant.mjs && node test/models.mjs && node test/alarm.mjs && node test/modes.mjs && node test/sim.mjs 4 40 && node test/sim.mjs 6 30 && node test/sim.mjs 10 30",
     "servers": "node test/servers.mjs"
   },
   "author": "",

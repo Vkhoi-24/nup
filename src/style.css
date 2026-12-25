@@ -412,4 +412,4 @@ kbd{font:700 12.5px/1 var(--ff);background:var(--paper);color:var(--ink);border-
 }
 .touch input[type=text]{font-size:16px}
 @container (max-width:760px) and (max-height:500px){.touch #hud:has(#banner.on) #goal{visibility:hidden}}
-@container (max-width:600px) and (max-height:500px){.touch #feed div:nth-last-child(n+3){display:none}}
+@container (max-width:600px) and (max-height:500px){.touch #feed div:nth-last-child(n+3){display:none}.touch #feed div,.touch #feed .k{max-width:150px}.touch #feed .k b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}

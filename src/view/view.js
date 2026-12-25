@@ -95,8 +95,17 @@ export class View {
   around(map) {
     if (map._out) return map._out // dùng lại giữa các lần dựng
     const L = LOOK[map.th], out = (map._out = []), R = rng(map.seed ^ 99), hx = map.W / 2, hz = map.D / 2
-    const sky = s => map.walls.filter(w => w.kind === 'edge' && w.side === s), ring = (s, gap, step, fn) => { for (const w of sky(s)) { const vert = s === 'e' || s === 'w', a = vert ? w.z0 : w.x0, b = vert ? w.z1 : w.x1; for (let p = a + step / 2; p < b; p += step) fn(s === 'w' ? -hx - gap : s === 'e' ? hx + gap : p, s === 'n' ? -hz - gap : s === 's' ? hz + gap : p, { n: 0, s: PI, w: PI / 2, e: -PI / 2 }[s]) } }
-    if (L.edge === 'facade') { let i = R.int(3); for (const s of 'nsew') { const n = Math.round((s === 'n' || s === 's' ? map.W : map.D) / 4); for (let j = 0; j < n; j++) { const p = (j + 0.5 - n / 2) * 4; out.push(['facade', s === 'w' ? -hx - 0.55 : s === 'e' ? hx + 0.55 : p, 0, s === 'n' ? -hz - 0.55 : s === 's' ? hz + 0.55 : p, { n: 0, s: PI, w: PI / 2, e: -PI / 2 }[s], i++]) } } }
+    const near = (x, z, m) => map.zones.some(q => !q.y && Math.abs(x - q.x) < q.w / 2 + m && Math.abs(z - q.z) < q.d / 2 + m), YAW = { n: 0, s: PI, w: PI / 2, e: -PI / 2 }
+    // dọc theo mép ngoài thật của map; gap lớn thì cũng phải cách mọi khu khác, kẻo nhà với cây mọc vào trong map
+    const sky = s => map.walls.filter(w => w.kind === 'edge' && w.side === s), put = []
+    const ring = (s, gap, step, fn) => { for (const w of sky(s)) { const vert = s === 'e' || s === 'w', a = vert ? w.z0 : w.x0, b = vert ? w.z1 : w.x1, big = gap > 5; for (let p = a + Math.min(step, b - a) / 2; p < b; p += step) { const x = s === 'w' ? w.x1 - gap : s === 'e' ? w.x0 + gap : p, z = s === 'n' ? w.z1 - gap : s === 's' ? w.z0 + gap : p; if (near(x, z, big ? 4.6 : 1.1) || (big && put.some(q => Math.hypot(q[0] - x, q[1] - z) < 7))) continue; if (big) put.push([x, z]); fn(x, z, YAW[s]) } } }
+    if (L.edge === 'facade') {
+      let i = R.int(3); for (const s of 'nsew') for (const w of sky(s)) {
+        const vert = s === 'e' || s === 'w', a = vert ? w.z0 : w.x0, b = vert ? w.z1 : w.x1, n = Math.max(1, Math.round((b - a) / 4)), o = 0.55
+        for (let j = 0; j < n; j++) { const p = (a + b) / 2 + (j + 0.5 - n / 2) * Math.max(4, (b - a) / n), at = (q, o) => (vert ? [s === 'w' ? w.x1 - o : w.x0 + o, q] : [q, s === 'n' ? w.z1 - o : w.z0 + o]), [x, z] = at(p, o); if (![-1.8, 0, 1.8].some(q => near(...at(p + q, 0.5), 0.05))) out.push(['facade', x, 0, z, YAW[s], i++]) }
+      }
+      for (const o of map.slant) if (o.fix && o.sky) out.push(['facade', (o.a[0] + o.b[0]) / 2 - o.n[0] * 0.5, 0, (o.a[1] + o.b[1]) / 2 - o.n[1] * 0.5, Math.atan2(o.n[0], o.n[1]), i++])
+    }
     if (L.edge === 'hedge' || L.edge === 'fence') for (const s of 'nsew') { ring(s, 2.2, 3.4, (x, z) => R.chance(0.75) && out.push(['*tree', x + R.range(-0.6, 0.6), 0, z + R.range(-0.4, 0.4), R() * 6, R.int(3)])); ring(s, 9, 8.5, (x, z, y) => out.push(['house', x, 0, z, y, R.int(3)])) }
     if (L.edge === 'beach') {
       for (const s of 'sew') { ring(s, 1.6, 3.1, (x, z) => R.chance(0.8) && out.push(['*palm', x + R.range(-0.7, 0.7), 0, z + R.range(-0.5, 0.5), R() * 6, R.int(3)])); ring(s, 7.5, 8.4, (x, z, y) => out.push(['bungalow', x, 0, z, y, R.int(3)])) }
@@ -117,7 +126,7 @@ export class View {
       let nv = 0, ni = 0; const g = [...geo].filter(([k]) => sel(k)); for (const [, q] of g) { nv += q.attributes.position.count; ni += q.index.count }
       const b = new THREE.BatchedMesh(n, Math.max(nv, 3), Math.max(ni, 3), this.mat); b.castShadow = shadow; b.receiveShadow = true; b.frustumCulled = false; b.sortObjects = false; b.id2 = new Map(g.map(([k, q]) => [k, b.addGeometry(q)])); this.scene.add(b); return b
     }
-    this.batch = mk(hard, map.props.length + map.furn.length + 170, true); this.soft = mk(k => !hard(k), map.decos.length + 4, false)
+    this.batch = mk(hard, map.props.length + map.furn.length + map.decos.length + this.around(map).length + 10, true); this.soft = mk(k => !hard(k), map.decos.length + this.around(map).length + 4, false)
     this.gid = this.batch.id2; this.lod = []; this.li = 0
     this.ghosts.clear(); this.lens = null; this.bumps = []; this.inst = []
     for (const o of this.people.values()) this.scene.remove(o.g); this.people.clear()
@@ -195,6 +204,7 @@ export class View {
       if (p.d) { bx(lowH, lowH / 2, th, p.d); bx(H - lowH, (H + lowH) / 2, th, p.w); bx(0.05, lowH, 0.05, trimC, th / 2, k) } else bx(H, H / 2, th, p.w)
       bx(0.13, 0.065, 0.035, trimC, th / 2, k); if (L.ceil === 'panel' || L.ceil === 'plain') bx(0.07, H - 0.035, 0.05, '#fbf8f1', th / 2, k)
     }
+    const back = map.zones.some(z => z.sky) // nhà nhìn từ ngoài sân vào thì mặt ngoài tường cũng phải có màu
     this.wmats = this.wmats || { city: new THREE.MeshBasicMaterial({ map: windowTex() }), garden: new THREE.MeshBasicMaterial({ map: gardenTex() }) }
     let po = R.int(4); const wins = []
     for (const w of map.walls) {
@@ -208,9 +218,29 @@ export class View {
         k.flat(vert ? 0.07 : sx, 0.04, vert ? sz : 0.07, fr, [cx, 2.32, cz])
         if (Y) for (const [q, i] of [[k, k0], [gk, g0]]) for (let j = i; j < q.g.length; j++) q.g[j].translate(0, Y, 0)
       } else if (w.kind === 'wall') { for (const s of [-1, 1]) face(w, vert, s, zone(cx + (vert ? s * 0.4 : 0), cz + (vert ? 0 : s * 0.4), Y)) }
-      else if (w.kind === 'outer') { const s = w.side === 'n' || w.side === 'w' ? 1 : -1; face(w, vert, s, zone(clamp(cx + (vert ? s * 0.6 : 0), -W / 2, W / 2), clamp(cz + (vert ? 0 : s * 0.6), -D / 2, D / 2), w.void ? 0 : Y)); wins.push([w, vert, s, len, cx, cz]) }
+      else if (w.kind === 'outer') { const s = w.side === 'n' || w.side === 'w' ? 1 : -1; face(w, vert, s, zone(clamp(cx + (vert ? s * 0.6 : 0), -W / 2, W / 2), clamp(cz + (vert ? 0 : s * 0.6), -D / 2, D / 2), w.void ? 0 : Y)); if (back && !w.void) { const t = (vert ? sx : sz) / 2, h = Y ? w.h : H; wk.flat(vert ? t : sx, h, vert ? sz : t, L.wall, [cx - (vert ? (s * t) / 2 : 0), Y + h / 2, cz - (vert ? 0 : (s * t) / 2)]) } wins.push([w, vert, s, len, cx, cz]) }
       else if (w.kind === 'hedge' || w.kind === 'fence' || w.kind === 'bamboo') this.hedge(k, w, vert, len, cx, cz, w.h, w.kind, R)
-      else if (w.kind === 'edge') { if (L.edge === 'hedge') this.hedge(k, w, vert, len, cx, cz, 1.9, 'hedge', R); else if (L.edge === 'fence') this.hedge(k, w, vert, len, cx, cz, 1.7, 'fence', R); else if (L.edge === 'beach') this.hedge(k, w, vert, len, cx, cz, w.side === 'n' ? 0.75 : 1.3, w.side === 'n' ? 'rope' : 'bamboo', R) }
+      else if (w.kind === 'edge') { if (L.edge === 'hedge') this.hedge(k, w, vert, len, cx, cz, 1.9, 'hedge', R); else if (L.edge === 'fence') this.hedge(k, w, vert, len, cx, cz, 1.7, 'fence', R); else if (L.edge === 'facade') wk.flat(vert ? 0.14 : len, 3.4, vert ? len : 0.14, L.wall, [w.side === 'w' ? w.x1 - 0.5 : w.side === 'e' ? w.x0 + 0.5 : cx, 1.7, w.side === 'n' ? w.z1 - 0.5 : w.side === 's' ? w.z0 + 0.5 : cz]); else if (L.edge === 'beach') this.hedge(k, w, vert, len, cx, cz, w.side === 'n' ? 0.75 : 1.3, w.side === 'n' ? 'rope' : 'bamboo', R) }
+    }
+    // tường chéo: góc phòng vát và vách đứng xiên
+    for (const o of map.slant) {
+      const ux = o.b[0] - o.a[0], uz = o.b[1] - o.a[1], len = Math.hypot(ux, uz), ry = -Math.atan2(uz, ux), mx = (o.a[0] + o.b[0]) / 2, mz = (o.a[1] + o.b[1]) / 2, [nx, nz] = o.n
+      if (o.sky) {
+        if (o.fix && L.edge === 'facade') continue
+        const t = new Kit(), kind = L.edge === 'hedge' ? 'hedge' : L.edge === 'fence' ? 'fence' : 'bamboo'; this.hedge(t, o, false, len, 0, 0, o.fix ? (L.edge === 'beach' ? 1.3 : 1.9) : o.h, kind, R)
+        for (const g of t.g) k.g.push(g.rotateY(ry).translate(mx, 0, mz)); continue
+      }
+      const p = L.z[o.zone].w ? L.z[o.zone] : { w: L.wall, d: L.dado }, bar = (h, y, t, c, off = 0, q = wk, l = len) => q.flat(l, h, t, c, [mx + nx * off, y, mz + nz * off], [0, ry, 0])
+      if (o.fix) {
+        const h = o.h, T = 0.12, z = -T / 2
+        if (p.d) { bar(lowH, lowH / 2, T, p.d, z); bar(h - lowH, (h + lowH) / 2, T, p.w, z); bar(0.05, lowH, 0.05, trimC, 0, k) } else bar(h, h / 2, T, p.w, z)
+        bar(0.13, 0.065, 0.035, trimC, 0, k); if (L.ceil === 'panel' || L.ceil === 'plain') bar(0.07, h - 0.035, 0.05, '#fbf8f1', 0, k)
+      } else {
+        const h = o.h, c = mix(p.d || L.sign, '#ffffff', 0.1), T = 0.2
+        bar(Math.min(h, lowH), Math.min(h, lowH) / 2, T, c); if (!o.low) bar(h - lowH, (h + lowH) / 2, T - 0.04, p.w)
+        bar(0.12, 0.06, T + 0.04, trimC, 0, k); k.m('wood'); bar(0.06, h + 0.02, T + 0.06, L.ceil === 'beam' || L.ceil === 'plain' ? '#7b563b' : '#c8976a', 0, k, len + 0.06); k.m()
+        if (!o.low) bar(0.05, lowH, T + 0.02, trimC, 0, k)
+      }
     }
     // cửa sổ và áp phích
     const wmat = this.wmats[L.win === 'garden' ? 'garden' : 'city']
@@ -222,6 +252,7 @@ export class View {
         const o = (i + 0.5) * (len / n) - len / 2, x = vert ? (s > 0 ? w.x1 : w.x0) : cx + o, z = vert ? cz + o : s > 0 ? w.z1 : w.z0
         if (map.decos.some(d => d.wall && Math.abs(d.y - Y - 1.8) < 1.6 && Math.hypot(d.x - x, d.z - z) < 1.75) || map.decos.some(d => /bboard|rolldoor|hood|mirror/.test(d.type) && Math.abs(d.y - Y - 1.5) < 1.9 && Math.hypot(d.x - x, d.z - z) < 3.2)) continue
         if (up && !up.sky && !Y && Math.hypot(x, z) && map.roof(x, z, 1) < 2.9) continue
+        if (!Y && map.slant.some(b => b.fix && x > b.x0 - (vert ? 0.2 : 1.45) && x < b.x1 + (vert ? 0.2 : 1.45) && z > b.z0 - (vert ? 1.45 : 0.2) && z < b.z1 + (vert ? 1.45 : 0.2))) continue
         if (map.th === 'office' && R.chance(0.16)) { plane(0.9, 1.2, this.sign(posterTex(po++)), x + sn * 0.02, Y + 1.8, z + cs * 0.02, 0, ry).renderOrder = 2; continue }
         const ww = hi ? 2.2 : 2.5, wh = hi ? 0.8 : 1.5, y = hi ? H - 1.1 : Y + 1.93, m = plane(ww, wh, wmat, x + sn * 0.012, y, z + cs * 0.012, 0, ry), a = m.geometry.attributes.uv, u0 = R() * 0.7
         for (let j = 0; j < a.count; j++) { a.setX(j, u0 + a.getX(j) * 0.28); if (hi) a.setY(j, 0.55 + a.getY(j) * 0.4) }
@@ -283,7 +314,7 @@ export class View {
       const n = Math.round(u.y / 0.2), w = (q.run - q.flat) / n, h = u.y / n, W = q.x1 - q.x0, x = (q.x0 + q.x1) / 2, at = e => q.top - q.dir * e
       for (let i = 0; i < n; i++) {
         const a = i === n - 1 ? 0 : q.run - (i + 1) * w, b = q.run - i * w, top = (i + 1) * h, L2 = b - a
-        s.m(wood ? 'paper' : null).flat(W, i < 3 ? top : h * 3, L2, riser, [x, i < 3 ? top / 2 : top - h * 1.5, at((a + b) / 2)])
+        s.m(wood ? 'paper' : null).flat(W, top <= 0.95 ? top : 0.3, L2, riser, [x, top <= 0.95 ? top / 2 : top - 0.15, at((a + b) / 2)])
         s.m('wood').flat(W + 0.05, 0.045, L2 + 0.03, tread, [x, top - 0.018, at((a + b) / 2 + 0.015)])
       }
       const len = Math.hypot(q.run - q.flat, u.y), ang = Math.atan2(u.y, q.run - q.flat) * q.dir, mz = at(q.flat + (q.run - q.flat) / 2)

@@ -103,7 +103,7 @@ export class Sheet {
     e.textContent = neg(d.v); e.className = 'sel ' + d.s
   }
   key(e) {
-    if (e.code === 'Backquote') return
+    if (e.code === 'Backquote' || e.key === '`' || e.key === '~') return
     const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], Enter: [0, 1], Tab: [1, 0] }[e.key]
     if (m) { e.preventDefault(); if (this.buf != null) this.set(this.buf); this.step(...m) }
     else if (e.key === 'Delete' || (e.key === 'Backspace' && this.buf == null)) this.set('')

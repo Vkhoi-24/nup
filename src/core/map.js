@@ -14,7 +14,7 @@ export const themeOf = id => THEMES[id] || THEMES.office
 class Gen {
   constructor(seed, th) {
     this.R = rng(seed); this.th = th
-    this.furn = []; this.slots = []; this.walls = []; this.doors = []; this.zones = []; this.decos = []
+    this.furn = []; this.slots = []; this.walls = []; this.doors = []; this.zones = []; this.decos = []; this.slant = []
   }
   use(cell) {
     this.c = cell; this.hw = cell.w / 2; this.hd = cell.d / 2
@@ -102,17 +102,80 @@ function layout(th, R) {
   return { cells: out, W, D }
 }
 
+// Phá khung chữ nhật: mép ngoài thò thụt theo từng khu, một hai khu ở góc được dời ra nhô khỏi mép khác.
+// Khu nhô ra luôn áp vào hai khu liền nhau nên có hai lối vào, vừa là chỗ thủ vừa có đường thoát.
+const SIDES = [['z0', 'x0', 'x1', -1], ['z1', 'x0', 'x1', 1], ['x0', 'z0', 'z1', -1], ['x1', 'z0', 'z1', 1]], tiny = 0.02
+function reshape({ cells, W, D }, th, R) {
+  const Z = th.zones, on = (c, k) => Math.abs(c[k] - { x0: 0, z0: 0, x1: W, z1: D }[k]) < tiny, rim = Object.fromEntries(SIDES.map(([k]) => [k, cells.filter(c => on(c, k))])), used = new Set()
+  const corners = R.shuffle(cells.filter(c => !Z[c.kind].lane && c.x1 - c.x0 < 17 && ['z0', 'z1'].some(k => on(c, k)) && ['x0', 'x1'].some(k => on(c, k))))
+  // chọn chỗ nhô ra: ranh giới giữa hai khu liền nhau trên cùng một mép
+  const picks = [], sites = R.shuffle(SIDES.flatMap(([k, a, b, s]) => rim[k].flatMap(p => rim[k].filter(q => Math.abs(p[b] - q[a]) < tiny).map(q => ({ k, a, b, s, p, q, at: p[b] })))))
+  const max = corners.length > 3 && R.chance(0.6) ? 2 : 1
+  for (const c of corners) {
+    if (picks.length >= max) break
+    if (picks.length && Math.abs(c.x0 + c.x1 - picks[0].x) < W * 0.8) continue // hai góc cùng một bên mà dời hết thì hành lang thành ngõ cụt
+    const o = sites.find(o => o.p !== c && o.q !== c && !picks.some(e => e.c === o.p || e.c === o.q || e.o.k === o.k) && !used.has(o.p) && !used.has(o.q) && (o.k[0] === 'z' || (W < 57 && !picks.some(e => e.o.k[0] === 'x'))) && Math.min(o.p[o.b] - o.p[o.a], 7) + Math.min(o.q[o.b] - o.q[o.a], 7) > 9)
+    if (!o || [...used].includes(c)) continue
+    used.add(o.p); used.add(o.q); used.add(c); picks.push({ c, o, x: c.x0 + c.x1 })
+  }
+  // mép ngoài thò thụt
+  for (const [k, , , s] of SIDES) for (const c of rim[k]) if (!Z[c.kind].lane) c[k] += s * R.pick(k[0] === 'z' ? [-1.2, 0, 1.6, 3, 4] : [-1, 0, 1.2, 2.2])
+  const hall = c => !Z[c.kind].merge && !Z[c.kind].lane
+  for (const { c, o: { k, a, b, s, p, q, at } } of picks) {
+    const line = Z[p.kind].lane ? p[k] : Z[q.kind].lane ? q[k] : s > 0 ? Math.max(p[k], q[k]) : Math.min(p[k], q[k]); p[k] = q[k] = line
+    const len = R.range(11, 13.5), dep = k[0] === 'z' ? R.range(8.6, 9.8) : R.range(9.5, 11), l = Math.min(len * R.range(0.36, 0.64), p[b] - p[a]), h = Math.min(len - l, q[b] - q[a]), out = k[0]
+    Object.assign(c, { [a]: at - l, [b]: at + h, [out + 0]: s < 0 ? line - dep : line, [out + 1]: s < 0 ? line : line + dep, jut: true })
+  }
+  const x = Math.min(...cells.map(c => c.x0)), z = Math.min(...cells.map(c => c.z0))
+  for (const c of cells) { c.x0 -= x; c.x1 -= x; c.z0 -= z; c.z1 -= z }
+  return { cells, W: Math.max(...cells.map(c => c.x1)), D: Math.max(...cells.map(c => c.z1)) }
+}
+// Tường chéo: vát góc phòng, và vách chéo đứng rời giữa khu trống. Mặt chéo đi qua a và b, n là pháp tuyến hướng vào phòng
+const plane = (nx, nz, x, z) => { const l = Math.hypot(nx, nz); return [nx / l, nz / l, (nx * x + nz * z) / l] }
+function chamfer(g, R, th, cells, up) {
+  const Z = th.zones, H = th.H || 3.2, solid = (x, z) => g.walls.some(w => !w.y0 && w.kind !== 'glass' && (w.h > 1.9 || w.kind === 'edge') && x > w.x0 - 0.05 && x < w.x1 + 0.05 && z > w.z0 - 0.05 && z < w.z1 + 0.05)
+  for (const c of cells) for (const sx of [1, -1]) for (const sz of [1, -1]) {
+    const q = Z[c.kind]; if (q.lane || q.merge || !R.chance(c.jut ? 0.95 : 0.6)) continue
+    const x = sx > 0 ? c.x0 : c.x1, z = sz > 0 ? c.z0 : c.z1, edge = th.edge === 'facade' && q.sky
+    let a = edge ? 2.9 : R.range(1.9, Math.min(4, c.w * 0.32)), b = edge ? 2.9 : R.range(1.9, Math.min(4, c.d * 0.32))
+    // cả hai cạnh góc phải là tường đặc và không có cửa
+    let ok = true; for (let t = 0.3; t <= 1 && ok; t += 0.175) ok = solid(x + sx * a * t, z - sz * 0.08) && solid(x - sx * 0.08, z + sz * b * t)
+    const X0 = Math.min(x, x + sx * a), X1 = Math.max(x, x + sx * a), Z0 = Math.min(z, z + sz * b), Z1 = Math.max(z, z + sz * b)
+    if (!ok || g.doors.some(d => !d.y && d.x > X0 - (d.vert ? 1.2 : d.w / 2 + 0.3) && d.x < X1 + (d.vert ? 1.2 : d.w / 2 + 0.3) && d.z > Z0 - (d.vert ? d.w / 2 + 0.3 : 1.2) && d.z < Z1 + (d.vert ? d.w / 2 + 0.3 : 1.2))) continue
+    if (up && X1 > up.rect.x0 - 0.3 && X0 < up.rect.x1 + 0.3 && Z1 > up.rect.z0 - 0.3 && Z0 < up.rect.z1 + 0.3) continue
+    const n = plane(sx * b, sz * a, x + sx * a, z)
+    g.slant.push({ x0: X0, x1: X1, z0: Z0, z1: Z1, a: [x + sx * a, z], b: [x, z + sz * b], n, cut: [n], poly: [[x, z], [x + sx * a, z], [x, z + sz * b]], h: H, fix: true, sky: !!q.sky, zone: c.kind })
+  }
+}
+function slabs(g, R, th, cells, up, busy) {
+  const Z = th.zones, H = th.H || 3.2
+  for (const c of cells) {
+    const q = Z[c.kind]; if (q.lane || q.wall || !R.chance(0.75)) continue
+    for (let i = 0; i < 40; i++) {
+      const L = R.range(2.4, 3.6), t = 0.11, a = R.pick([-1, 1]) * R.pick([0.5236, 0.7854, 0.7854, 1.0472]), ux = Math.cos(a), uz = Math.sin(a), ex = (Math.abs(ux) * L) / 2 + Math.abs(uz) * t, ez = (Math.abs(uz) * L) / 2 + Math.abs(ux) * t
+      const x = R.range(c.x0 + ex + 1.1, c.x1 - ex - 1.1), z = R.range(c.z0 + ez + 1.1, c.z1 - ez - 1.1)
+      if (busy(x, z, ex * 2 + 0.6, ez * 2 + 0.6)) continue
+      const n = [-uz, ux], k = n[0] * x + n[1] * z, e = ux * x + uz * z, low = R.chance(0.45)
+      g.slant.push({ x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, a: [x - (ux * L) / 2, z - (uz * L) / 2], b: [x + (ux * L) / 2, z + (uz * L) / 2], n, cut: [[n[0], n[1], k + t], [-n[0], -n[1], t - k], [ux, uz, e + L / 2], [-ux, -uz, L / 2 - e]], poly: [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([p, q]) => [x + (p * ux * L) / 2 + q * n[0] * t, z + (p * uz * L) / 2 + q * n[1] * t]), h: low ? 1.2 : q.sky ? 2.05 : Math.min(H, 2.5), low, sky: !!q.sky, slab: true, zone: c.kind }); break
+    }
+  }
+}
+
 function build(seed, th) {
-  const g = new Gen(seed, th), R = g.R, H = th.H || 3.2, { cells, W, D } = layout(th, R)
+  const g = new Gen(seed, th), R = g.R, H = th.H || 3.2, { cells, W, D } = reshape(layout(th, R), th, R)
   const hx = W / 2, hz = D / 2, Z = th.zones, t = 0.1, e = 0.3, eps = 0.02, eaves = []
   for (const c of cells) { c.x0 -= hx; c.x1 -= hx; c.z0 -= hz; c.z1 -= hz; c.x = (c.x0 + c.x1) / 2; c.z = (c.z0 + c.z1) / 2; c.w = c.x1 - c.x0; c.d = c.z1 - c.z0 }
   // tường ngoài, theo từng ô để biết trong nhà hay ngoài trời
-  for (const c of cells) {
-    const kind = Z[c.kind].sky ? 'edge' : 'outer', { x0, x1, z0, z1 } = c
-    if (z0 < -hz + eps) g.walls.push({ x0: x0 - e, x1: x1 + e, z0: z0 - e, z1: z0, kind, side: 'n', h: H })
-    if (z1 > hz - eps) g.walls.push({ x0: x0 - e, x1: x1 + e, z0: z1, z1: z1 + e, kind, side: 's', h: H })
-    if (x0 < -hx + eps) g.walls.push({ x0: x0 - e, x1: x0, z0, z1, kind, side: 'w', h: H })
-    if (x1 > hx - eps) g.walls.push({ x0: x1, x1: x1 + e, z0, z1, kind, side: 'e', h: H })
+  const inside = (x, z) => cells.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)
+  for (const c of cells) for (const [k, a, b, s] of SIDES) {
+    // phần cạnh không giáp khu nào khác là mép ngoài của map
+    const kind = Z[c.kind].sky ? 'edge' : 'outer', ax = k[0], o = c[k], opp = ax + (s < 0 ? 1 : 0); let free = [[c[a], c[b]]]
+    for (const q of cells) if (q !== c && Math.abs(q[opp] - o) < eps) free = free.flatMap(([p, r]) => [[p, Math.min(r, q[a])], [Math.max(p, q[b]), r]].filter(([p, r]) => r - p > eps))
+    const at = (u, v) => (ax === 'z' ? inside(u, v) : inside(v, u))
+    for (const [p, r] of free) {
+      const P = at(p - e / 2, o - s * 0.1) || at(p - e / 2, o + s * 0.1) ? p : p - e, Q = at(r + e / 2, o - s * 0.1) || at(r + e / 2, o + s * 0.1) ? r : r + e // chỉ góc lồi mới kéo dài cho kín
+      g.walls.push({ [a]: P, [b]: Q, [ax + 0]: s < 0 ? o - e : o, [ax + 1]: s < 0 ? o : o + e, kind, side: { z0: 'n', z1: 's', x0: 'w', x1: 'e' }[k], h: H })
+    }
   }
   // tường giữa hai ô kề nhau trên đoạn lo..hi, chừa cửa. Ranh giới mở thì dựng vách lửng để tạo thêm góc ngoặt
   const out = k => k === 'hedge' || k === 'fence' || k === 'bamboo'
@@ -141,6 +204,7 @@ function build(seed, th) {
     if (Math.abs(a.z1 - b.z0) < eps) { const lo = Math.max(a.x0, b.x0), hi = Math.min(a.x1, b.x1); if (hi - lo > eps) edge(a, b, false, a.z1, lo, hi) }
   }
   const up = (g.up = loft(g, R, th, cells, hx, hz)), rooms = up ? [...cells, ...up.cells] : cells
+  chamfer(g, R, th, cells, up)
   for (const c of rooms) {
     g.use(c)
     Z[c.kind].gen(g, R, c)
@@ -157,9 +221,10 @@ function build(seed, th) {
   })
   const dead = new Set()
   const foot = o => { const s = FURN[o.type], q = Math.abs(Math.sin(o.yaw)) > 0.5; return q ? [s.d, s.w] : [s.w, s.d] }
-  g.furn = g.furn.filter(o => { const [w, d] = foot(o); if (o.type !== 'pillar' && blocks(o.x, o.z, w, d, o.y)) { dead.add(o); return false } return true })
+  g.furn = g.furn.filter(o => { const [w, d] = foot(o); if (o.type !== 'pillar' && blocks(o.x, o.z, w, d, o.y)) { dead.add(o); return false } if (g.slant.some(b => o.y === 0 && o.x + w / 2 > b.x0 && o.x - w / 2 < b.x1 && o.z + d / 2 > b.z0 && o.z - d / 2 < b.z1 && !b.cut.some(([p, q, k]) => p * o.x + q * o.z - (Math.abs(p) * w + Math.abs(q) * d) / 2 >= k))) { dead.add(o); return false } return true })
   g.slots = g.slots.filter(s => (s.on ? !dead.has(s.on) : !blocks(s.x, s.z, 0.5, 0.5, s.f)))
 
+  slabs(g, R, th, cells, up, (x, z, w, d) => blocks(x, z, w + 0.6, d + 0.6) || g.slant.some(o => x + w / 2 > o.x0 - 0.8 && x - w / 2 < o.x1 + 0.8 && z + d / 2 > o.z0 - 0.8 && z - d / 2 < o.z1 + 0.8) || (up && x > up.rect.x0 - 1 && x < up.rect.x1 + 1 && z > up.rect.z0 - 1 && z < up.rect.z1 + 1) || g.furn.some(o => { const [a, b] = foot(o); return !o.y && Math.abs(o.x - x) < (a + w) / 2 && Math.abs(o.z - z) < (b + d) / 2 }))
   // kê thêm nội thất vào chỗ còn trống, chừa lối đi quanh món đồ
   if (th.more) for (const c of rooms) {
     const Y = c.y || 0
@@ -174,6 +239,7 @@ function build(seed, th) {
       if (!mid) { const bx = x - dx * (a + 0.2), bz = z - dz * (b + 0.2); if (![...g.walls, ...(up ? up.rails : [])].some(w => w.kind !== 'edge' && (w.y0 || 0) <= Y + 0.1 && (w.y0 || 0) + w.h > Y + 0.5 && w.x0 < bx && w.x1 > bx && w.z0 < bz && w.z1 > bz)) continue }
       const X0 = x - a - m + Math.min(0, dx * fw), X1 = x + a + m + Math.max(0, dx * fw), Z0 = z - b - m + Math.min(0, dz * fw), Z1 = z + b + m + Math.max(0, dz * fw)
       if (up && !up.fit(type, x, z, a, b, Y)) continue
+      if (!Y && g.slant.some(o => x + a > o.x0 - 0.7 && x - a < o.x1 + 0.7 && z + b > o.z0 - 0.7 && z - b < o.z1 + 0.7)) continue
       if (blocks(x, z, a * 2 + 0.3, b * 2 + 0.3, Y) || g.furn.some(o => { const [w, d] = foot(o); return o.y === Y && o.x - w / 2 < X1 && o.x + w / 2 > X0 && o.z - d / 2 < Z1 && o.z + d / 2 > Z0 })) continue
       g.f(type, u, v, dir, { tag }); n--
     }
@@ -184,6 +250,7 @@ function build(seed, th) {
   for (const q of g.doors) if (!q.low) { const a = q.vert ? 0.1 : q.w / 2, b = q.vert ? q.w / 2 : 0.1; boxes.push({ x0: q.x - a, x1: q.x + a, z0: q.z - b, z1: q.z + b, y0: (q.y || 0) + 2.36, y1: q.top || H }) }
   for (const o of g.furn) for (const b of FURN[o.type].boxes) boxes.push({ ...turn(b, o), furn: true, base: o.y })
   if (up) boxes.push(...up.boxes)
+  for (const o of g.slant) boxes.push({ x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1, y0: 0, y1: o.fix && o.sky ? 9 : o.h, cut: o.cut, poly: o.poly, fix: o.fix })
   const world = new World(boxes, [], PROPS)
 
   // đặt đồ vật
@@ -230,10 +297,11 @@ function build(seed, th) {
     if (n && Math.abs(n[2] - s.f) < 0.3) spots.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, list, nx: n[0], nz: n[1], ny: n[2] })
   }
   if (th.hang) hang(g, R, th, H)
+  g.decos = g.decos.filter(d => cells.some(c => d.x > c.x0 - 0.5 && d.x < c.x1 + 0.5 && d.z > c.z0 - 0.5 && d.z < c.z1 + 0.5)).filter(d => d.y > H - 0.8 || !g.slant.some(b => { const q = d.wall ? 0.9 : 0.2; return d.x > b.x0 - q && d.x < b.x1 + q && d.z > b.z0 - q && d.z < b.z1 + q })) // tranh, thảm không chồng lên tường chéo
   const inR = (b, x, z) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1
   // sàn đang đứng, và trần ngay trên đầu
   const base = y => (up && y > up.y - 0.4 ? up.y : 0), roof = (x, z, y) => (up && inR(up.rect, x, z) ? (y > up.y - 0.5 || inR(up.hole, x, z) ? up.H2 : up.y - 0.3) : H)
-  return { up, base, roof, seed, th: th.id, W, D, H, sky: cells.every(c => Z[c.kind].sky), eaves, walls: g.walls, doors: g.doors, furn: g.furn, decos: g.decos, zones: g.zones, props: kept, spots, world: w2, nav, types: [...types] }
+  return { up, base, roof, seed, th: th.id, W, D, H, sky: cells.every(c => Z[c.kind].sky), eaves, slant: g.slant, walls: g.walls, doors: g.doors, furn: g.furn, decos: g.decos, zones: g.zones, props: kept, spots, world: w2, nav, types: [...types] }
 }
 // treo đồ trang trí lên các mảng tường trống
 function hang(g, R, th, H) {

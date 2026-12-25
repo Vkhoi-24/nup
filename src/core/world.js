@@ -4,6 +4,10 @@ const key = (i, k) => i * 1000 + k
 const STEP = 0.62 // chỉ riêng cầu thang mới bước lên được, đồ đạc thì vẫn phải nhảy
 // Độ cao mặt dốc cầu thang tại một điểm. Hộp va chạm là từng bậc, còn chân đi trên mặt dốc cho êm
 export const rampAt = (s, x, z) => { const q = Math.abs((s.vert ? z : x) - s.top); return s.y * Math.max(0, Math.min(1, (s.run - q) / (s.run - s.flat))) }
+// Khối lồi có mặt chéo: b.cut = [[nx, nz, c], ...], phần đặc là chỗ nx*x + nz*z < c trong hộp bao
+const out = (b, x, z, r) => { for (const [a, c, k] of b.cut) if (a * x + c * z - r * (Math.abs(a) + Math.abs(c)) >= k - 0.003) return true; return false }
+// đang ở trên mặt thang (true) hay dưới gầm thang (false)
+const over = (s, x, y, z) => y > rampAt(s, x, z) - 0.2
 const onto = (s, x, z) => (s.vert ? x > s.x0 && x < s.x1 : z > s.z0 && z < s.z1) // chỉ bước lên từ chân cầu thang, không leo từ bên hông
 
 export class World {
@@ -18,7 +22,7 @@ export class World {
     for (const p of props) this.add(p.box)
   }
   add(b) {
-    b._s = 0
+    b._s = 0; if (b.cut) this.cuts = true
     for (let i = Math.floor(b.x0 / C); i <= Math.floor(b.x1 / C); i++)
       for (let k = Math.floor(b.z0 / C); k <= Math.floor(b.z1 / C); k++) {
         const q = key(i, k)
@@ -40,7 +44,7 @@ export class World {
   }
   free(x, y, z, r, h) {
     const e = 0.004
-    return !this.query(x - r, z - r, x + r, z + r, b => !(b.stair && b.y1 <= y + STEP && onto(b.stair, x, z)) &&
+    return !this.query(x - r, z - r, x + r, z + r, b => !(b.stair && b.y1 <= y + STEP && onto(b.stair, x, z) && over(b.stair, x, y, z)) && !(b.cut && out(b, x, z, r)) &&
       b.x0 < x + r - e && b.x1 > x - r + e && b.z0 < z + r - e && b.z1 > z - r + e && b.y0 < y + h - e && b.y1 > y + e)
   }
   // Di chuyển từng trục để trượt dọc theo tường
@@ -50,10 +54,24 @@ export class World {
     b.ground = false
     b.hitWall = false
     for (let i = 0; i < n; i++) {
+      const x = b.x, z = b.z
       this.axis(b, 'x', dx / n)
       this.axis(b, 'z', dz / n)
+      if (this.cuts) this.slide(b, x, z)
       this.axisY(b, dy / n)
     }
+  }
+  // tường chéo: đẩy ra theo pháp tuyến nên người chơi trượt dọc theo mặt tường
+  slide(b, x, z) {
+    const { r, h, y } = b, e = 0.003; let pushed = false
+    this.query(b.x - r, b.z - r, b.x + r, b.z + r, o => {
+      if (!o.cut || o.y0 >= y + h - e || o.y1 <= y + e || o.x0 >= b.x + r - e || o.x1 <= b.x - r + e || o.z0 >= b.z + r - e || o.z1 <= b.z - r + e || out(o, b.x, b.z, r)) return
+      let p = 1e9, X = 0, Z = 0
+      for (const [a, c, k] of o.cut) { const q = k - (a * b.x + c * b.z - r * (Math.abs(a) + Math.abs(c))); if (q < p) { p = q; X = a; Z = c } }
+      if (!o.fix) for (const [q, a, c] of [[b.x + r - o.x0, -1, 0], [o.x1 - b.x + r, 1, 0], [b.z + r - o.z0, 0, -1], [o.z1 - b.z + r, 0, 1]]) if (q < p) { p = q; X = a; Z = c }
+      b.x += X * p; b.z += Z * p; pushed = true
+    })
+    if (pushed && !this.free(b.x, y, b.z, r - 0.01, h) && this.free(x, y, z, r - 0.01, h)) { b.x = x; b.z = z; b.hitWall = true }
   }
   axis(b, a, d) {
     if (!d) return
@@ -64,12 +82,16 @@ export class World {
     let hit = false
     const { r, h, y } = b
     this.query(nx - r, nz - r, nx + r, nz + r, o => {
-      if (o.y0 >= y + h - e || o.y1 <= y + e || (o.stair && o.y1 <= y + STEP && onto(o.stair, b.x, b.z))) return
+      if (o.cut || o.y0 >= y + h - e || o.y1 <= y + e || (o.stair && o.y1 <= y + STEP && onto(o.stair, b.x, b.z) && over(o.stair, b.x, y, b.z))) return
       if (o.x0 >= nx + r - e || o.x1 <= nx - r + e || o.z0 >= nz + r - e || o.z1 <= nz - r + e) return
       const was = a === 'x'
         ? o.x0 < b.x + r - e && o.x1 > b.x - r + e
         : o.z0 < b.z + r - e && o.z1 > b.z - r + e
-      if (was) return // đang kẹt sẵn thì cho thoát ra
+      if (was) { // đang kẹt sẵn thì cho thoát ra, nhưng không cho lún sâu thêm rồi chui sang bên kia tường
+        const X = Math.min(b.x + r - o.x0, o.x1 - b.x + r), Z = Math.min(b.z + r - o.z0, o.z1 - b.z + r), c = a === 'x' ? b.x - (o.x0 + o.x1) / 2 : b.z - (o.z0 + o.z1) / 2
+        if ((a === 'x' ? X <= Z : Z < X) && c * d < 0) { hit = true; lim = b[a] }
+        return
+      }
       hit = true
       lim = d > 0 ? Math.min(lim, o[a + '0'] - r) : Math.max(lim, o[a + '1'] + r)
     })
@@ -84,7 +106,8 @@ export class World {
       let top = 0, st = 0
       this.query(x - r, z - r, x + r, z + r, o => {
         if (o.x0 >= x + r - e || o.x1 <= x - r + e || o.z0 >= z + r - e || o.z1 <= z - r + e) return
-        if (o.stair) { const u = rampAt(o.stair, x, z); if (o.y1 <= b.y + STEP && (u <= b.y + 0.02 || onto(o.stair, x, z))) st = Math.max(st, u); return }
+        if (o.cut && out(o, x, z, r)) return
+        if (o.stair) { const u = rampAt(o.stair, x, z); if (over(o.stair, x, b.y, z) && o.y1 <= b.y + STEP && (u <= b.y + 0.02 || onto(o.stair, x, z))) st = Math.max(st, u); return }
         if (o.y1 <= b.y + 0.02 && o.y1 > top) top = o.y1
       })
       if (st > top) { top = st; if (b.was && b.y - st < 0.3 && b.vy <= 0) ny = Math.min(ny, st) } // đang đi xuống thì bám bậc, không bị hẫng
@@ -92,7 +115,8 @@ export class World {
     } else {
       this.query(x - r, z - r, x + r, z + r, o => {
         if (o.x0 >= x + r - e || o.x1 <= x - r + e || o.z0 >= z + r - e || o.z1 <= z - r + e) return
-        if (!o.stair && o.y0 >= b.y + h - 0.02 && o.y0 < ny + h) { ny = o.y0 - h; b.vy = 0 }
+        if (o.cut && out(o, x, z, r)) return
+        if (!(o.stair && over(o.stair, x, b.y, z)) && o.y0 >= b.y + h - 0.02 && o.y0 < ny + h) { ny = o.y0 - h; b.vy = 0 }
       })
     }
     b.y = ny
@@ -114,7 +138,7 @@ export class World {
     let best = max
     this.along(o, d, max, b => {
       if (b.prop || b.rail || (glass && b.glass)) return // lan can thưa: nhìn và bắn xuyên được
-      const t = rayBox(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1)
+      const t = b.cut ? rayCut(o, d, b) : rayBox(o, d, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1)
       if (t >= 0 && t < best) best = t
     })
     if (d[1] < 0) { const t = -o[1] / d[1]; if (t < best) best = t }
@@ -165,6 +189,18 @@ export function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
     if (a > b) return -1
   }
   return a
+}
+function rayCut(o, d, b) {
+  let a = 0, q = Infinity
+  for (const [n, p, v, w] of [[o[0], d[0], b.x0, b.x1], [o[1], d[1], b.y0, b.y1], [o[2], d[2], b.z0, b.z1]]) {
+    if (Math.abs(p) < 1e-9) { if (n < v || n > w) return -1; continue }
+    const s = (v - n) / p, t = (w - n) / p; a = Math.max(a, Math.min(s, t)); q = Math.min(q, Math.max(s, t))
+  }
+  for (const [x, z, c] of b.cut) {
+    const v = x * o[0] + z * o[2] - c, w = x * d[0] + z * d[2]
+    if (Math.abs(w) < 1e-9) { if (v > 0) return -1 } else if (w < 0) a = Math.max(a, -v / w); else q = Math.min(q, -v / w)
+  }
+  return a > q ? -1 : a
 }
 export function rayObb(o, d, x, y, z, yaw, w, h, dep) {
   const c = Math.cos(yaw), s = Math.sin(yaw)

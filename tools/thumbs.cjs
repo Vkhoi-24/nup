@@ -2,7 +2,7 @@
 // Cách dùng: phục vụ thư mục docs ở cổng 8123 rồi chạy `node tools/thumbs.cjs` (cần playwright). Kết quả ghi vào src/ui/thumbs.js, sau đó build lại.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path')
 // [khu vực, hạt giống, x lệch, z lệch, góc nhìn]: để trống thì tự tìm góc thoáng nhất
-const PICK = JSON.parse(process.argv[2] || 'null') || { office: 0, mart: 0, cafe: 3, depot: 2, tet: 1, school: 0, home: 1, beach: 2 }
+const PICK = JSON.parse(process.argv[2] || 'null') || { office: 1, mart: 1, cafe: 2, depot: 3, tet: 2, school: 1, home: 1, beach: 1 }
 const sheet = process.argv[3]
 ;(async () => {
   const b = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist'] })

@@ -17,10 +17,10 @@ export function loft(g, R, th, cells, hx, hz) {
   const sky = c => !!Z[c.kind].sky, want = !!u.sky, G = th.id === 'depot' ? 3.2 : GAL
   // ---- chọn chỗ ----
   const reach = (c, s) => {
-    let lim = s * (s < 0 ? hx : hx)
-    for (const q of cells) if (sky(q) !== want && q.z0 < c.z1 - eps && q.z1 > c.z0 + eps) { if (s < 0 && q.x1 <= c.x0 + eps) lim = Math.max(lim, q.x1); if (s > 0 && q.x0 >= c.x1 - eps) lim = Math.min(lim, q.x0) }
-    const all = s < 0 ? c.x0 - lim : lim - c.x1, len = all < 13.5 ? all : 12
-    return len < 6 ? 0 : len
+    // sàn lầu chỉ nằm trên phần map có thật ở tầng trệt, map không còn là một khối chữ nhật
+    const from = s < 0 ? c.x0 : c.x1, full = l => { const a = s < 0 ? from - l : from, b = a + l; let v = 0; for (const q of cells) if (sky(q) === want) v += Math.max(0, Math.min(b, q.x1) - Math.max(a, q.x0)) * Math.max(0, Math.min(c.z1, q.z1) - Math.max(c.z0, q.z0)); return v > l * (c.z1 - c.z0) - 0.05 }
+    const l = [12, ...cells.flatMap(q => [q.x0, q.x1]).map(x => (x - from) * s)].filter(l => l >= 6 && l < 13.5).sort((a, b) => b - a)
+    return l.find(full) || 0
   }
   let best = null, bs = -1
   for (const c of cells) {
@@ -30,7 +30,7 @@ export function loft(g, R, th, cells, hx, hz) {
     if (a + b >= 8 && v > bs) { bs = v; best = [c, a, b] }
   }
   if (!best) return null
-  const [c, l, r] = best, back = c.z0 < -hz + eps ? -1 : c.z1 > hz - eps ? 1 : R.chance(0.5) ? -1 : 1
+  const [c, l, r] = best, bare = (z0, z1) => !cells.some(q => q.x0 < c.x1 - eps && q.x1 > c.x0 + eps && q.z0 < z1 && q.z1 > z0), back = bare(c.z0 - 0.4, c.z0 - 0.2) ? -1 : bare(c.z1 + 0.2, c.z1 + 0.4) ? 1 : R.chance(0.5) ? -1 : 1
   const rect = { x0: c.x0 - l, x1: c.x1 + r, z0: c.z0, z1: c.z1 }, ge = back < 0 ? c.z0 + G : c.z1 - G // ge: mép hành lang lầu
   const hole = { x0: c.x0, x1: c.x1, z0: back < 0 ? ge : c.z0, z1: back < 0 ? c.z1 : ge }
   const strip = { z0: back < 0 ? c.z0 : ge, z1: back < 0 ? ge : c.z1 }
@@ -49,7 +49,7 @@ export function loft(g, R, th, cells, hx, hz) {
     const x0 = s < 0 ? c.x0 + off : c.x1 - off - SW, x1 = x0 + SW, st = { x0, x1, z0: back < 0 ? ge : ge - run, z1: back < 0 ? ge + run : ge, vert: true, top: ge, y, run, flat: 0.45, dir: back }
     o.stairs.push(st)
     const n = Math.round(y / 0.2), w = (run - 0.45) / n
-    for (let i = 0; i < n; i++) { const a = i === n - 1 ? 0 : run - (i + 1) * w, b = run - i * w; boxes.push({ x0, x1, z0: ge - back * (back < 0 ? a : b), z1: ge - back * (back < 0 ? b : a), y0: 0, y1: ((i + 1) * y) / n, stair: st }) }
+    for (let i = 0; i < n; i++) { const a = i === n - 1 ? 0 : run - (i + 1) * w, b = run - i * w; boxes.push({ x0, x1, z0: ge - back * (back < 0 ? a : b), z1: ge - back * (back < 0 ? b : a), y0: ((i + 1) * y) / n > 0.95 ? ((i + 1) * y) / n - 0.3 : 0, y1: ((i + 1) * y) / n, stair: st }) } // bậc cao là bản mỏng, chui qua gầm được
   }
   // ---- lan can, tường lầu ----
   const rail = (x0, x1, z0, z1) => { if (Math.max(x1 - x0, z1 - z0) > 0.12) { o.rails.push({ x0, x1, z0, z1, y0: y, h: 1.0 }); boxes.push({ x0, x1, z0, z1, y0: y, y1: y + 1.0, rail: true }) } }

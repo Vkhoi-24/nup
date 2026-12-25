@@ -138,7 +138,7 @@ export function aoTex(map, px, b0 = { x0: -map.W / 2, x1: map.W / 2, z0: -map.D 
   return canvasTex(w, h, g => {
     const R = rng(map.seed ^ 5), X = x => (x - b0.x0) * px, Zt = z => (z - b0.z0) * px
     g.fillStyle = '#000'
-    const cast = (b, blur, a, grow = 0) => { g.shadowColor = `rgba(24,16,10,${a})`; g.shadowBlur = blur * px; g.shadowOffsetX = OFF; g.fillRect(X(b.x0 - grow) - OFF, Zt(b.z0 - grow), (b.x1 - b.x0 + grow * 2) * px, (b.z1 - b.z0 + grow * 2) * px) }
+    const cast = (b, blur, a, grow = 0) => { g.shadowColor = `rgba(24,16,10,${a})`; g.shadowBlur = blur * px; g.shadowOffsetX = OFF; if (b.poly) { g.beginPath(); for (const [x, z] of b.poly) g.lineTo(X(x) - OFF, Zt(z)); g.fill() } else g.fillRect(X(b.x0 - grow) - OFF, Zt(b.z0 - grow), (b.x1 - b.x0 + grow * 2) * px, (b.z1 - b.z0 + grow * 2) * px) }
     for (const q of map.world.boxes) {
       if (q.y1 < y0 + 0.05 || (q.stair && y0)) continue
       const b = { ...q, y0: q.y0 - y0 }; if (b.y0 < -0.2) continue

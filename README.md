@@ -4,14 +4,14 @@ Trốn tìm biến hình 3D cho 4-10 người. Mở link là chơi, không cài 
 
 ![Tám map trong game](docs/maps.jpg)
 
-- **8 map**: Văn phòng, Siêu thị mini, Cà phê sân vườn, Kho hàng, Chợ Tết, Trường học, Nhà phố, Bãi biển. Mỗi map rộng khoảng 1.900 m², **có tầng lầu** với hai cầu thang nhìn xuống sảnh thông tầng, có hẻm gãy khúc và nhiều lối thông nhau. Mỗi ván đổi một map, phòng ốc và đồ đạc xáo trộn lại từ đầu.
+- **8 map**: Văn phòng, Siêu thị mini, Cà phê sân vườn, Kho hàng, Chợ Tết, Trường học, Nhà phố, Bãi biển. Mỗi map rộng khoảng 2.000 m², **hình dạng mỗi ván một khác** với khu nhô ra, góc vát và vách xiên, **có tầng lầu** với hai cầu thang nhìn xuống sảnh thông tầng, có hẻm gãy khúc và nhiều lối thông nhau. Mỗi ván đổi một map, phòng ốc và đồ đạc xáo trộn lại từ đầu.
 - **128 món đồ** để biến thành, mỗi món có 3 kiểu màu.
 - Người trốn có 25 giây để biến hình. Thợ săn có 150 giây để tìm. Ở chế độ gốc, ai bị bắt thì thành thợ săn. 4-5 người có 1 thợ săn, 6-8 người có 2, 9-10 người có 3.
 - Một trận 4 ván mất khoảng 13 phút. Thiếu người thì bot vào thay, có 3 mức khó.
 - Phím `E` khóa đứng yên: lỡ chạm phím hay lăn chuột cũng không nhúc nhích, máy quay vẫn xoay. Phím `M` phóng to bản đồ.
 - Đang chơi thì con trỏ chuột ẩn hẳn. `Esc` mở menu tạm nghỉ và hiện lại con trỏ, `N` tắt tiếng.
 - Điện thoại luôn chơi màn hình ngang, kể cả khi máy đang khóa xoay. Cần iOS 16 hoặc Android có Chrome từ bản 105.
-- Phím `` ` `` (dưới Esc) là báo động: **mọi máy trong phòng** cùng hiện bảng tính và ván tạm dừng. Bấm `` ` `` nhiều lần vẫn chỉ là bật. An toàn rồi thì bấm `Esc` để thoát ở máy mình. Điện thoại thì chạm nút **Báo động** ở góc trên (hoặc đặt 3 ngón tay cùng lúc), thoát bằng nút **Xong** trên bảng tính. Khi mọi người đã quay lại, hoặc quá nửa đã quay lại và chờ thêm 20 giây, game đếm ngược 3 giây rồi chơi tiếp. Chủ phòng tắt được luật này ở phòng chờ, khi đó phím chỉ che máy của mình.
+- Phím `` ` `` (dưới Esc) là báo động: **mọi máy trong phòng** cùng hiện bảng tính và ván tạm dừng. Bấm `` ` `` nhiều lần vẫn chỉ là bật. An toàn rồi thì bấm `Esc` để thoát ở máy mình. Điện thoại thì chạm nút **Báo động** ở góc trên (hoặc đặt 3 ngón tay cùng lúc), thoát bằng nút **Xong** trên bảng tính. Khi mọi người đã quay lại, hoặc quá nửa đã quay lại và chờ thêm 20 giây, game đếm ngược 3 giây rồi chơi tiếp. Ai bấm cũng được, không riêng chủ phòng, và luật này luôn bật.
 
 ## Chế độ chơi
 
@@ -60,6 +60,6 @@ npm install
 npm run build
 ```
 
-Mã nằm trong `src/`, bản đóng gói nằm ở `docs/index.html`. `npm test` kiểm tra map, tầng lầu, mô hình và mô phỏng cân bằng với bot. Thêm map mới bằng một tệp trong `src/core/themes/`, rồi khai báo ánh sáng và màu trong `src/view/look.js`.
+Mã nằm trong `src/`, bản đóng gói nằm ở `docs/index.html`. `npm test` kiểm tra map, tầng lầu, gầm thang, tường chéo, mô hình và mô phỏng cân bằng với bot. Thêm map mới bằng một tệp trong `src/core/themes/`, rồi khai báo ánh sáng và màu trong `src/view/look.js`.
 
 Mã nguồn theo giấy phép MIT. Phông chữ Be Vietnam Pro theo giấy phép OFL.
