@@ -1,5 +1,5 @@
 // Đóng gói thành một file index.html duy nhất trong docs/ (GitHub Pages đọc thư mục này).
-import { build, context } from 'esbuild'
+import { build, transform } from 'esbuild'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 const dev = process.argv.includes('--dev')
 const opts = {
@@ -11,7 +11,8 @@ const VN = 'U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-0
 const faces = [500, 700, 900].map(w => `@font-face{font-family:"Be Vietnam Pro";font-weight:${w};font-display:swap;src:url(${font('latin', w)}) format("woff2")}@font-face{font-family:"Be Vietnam Pro";font-weight:${w};font-display:swap;src:url(${font('vietnamese', w)}) format("woff2");unicode-range:${VN}}`).join('')
 const r = await build(opts)
 const js = r.outputFiles[0].text.replace(/<\/script/g, '<\\/script')
-const html = readFileSync('src/index.html', 'utf8').replace('/*FONTS*/', () => faces).replace('/*CSS*/', () => readFileSync('src/style.css', 'utf8')).replace('/*JS*/', () => js)
+const css = (await transform(readFileSync('src/style.css', 'utf8'), { loader: 'css', minify: !dev, charset: 'utf8' })).code
+const html = readFileSync('src/index.html', 'utf8').replace('/*FONTS*/', () => faces).replace('/*CSS*/', () => css).replace('/*JS*/', () => js)
 mkdirSync('docs', { recursive: true })
 writeFileSync('docs/index.html', html); writeFileSync('docs/.nojekyll', '')
 console.log('docs/index.html', (html.length / 1024).toFixed(0) + ' KB')

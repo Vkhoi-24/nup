@@ -36,7 +36,7 @@ function room(set) {
 {
   const { g, a, b, d, ev, run, spot } = room({ ammo: true }), miss = () => { d.cd = d.stun = 0; const a = d.am; g.shoot(d, { end: [0, 0, 0], hit: null }); return d.am < a }
   spot(a, d.x + 3, d.z, d.y); spot(b, d.x + 3, d.z, d.y + 4); a.nt = b.nt = 99
-  let n = 0; while (miss() && n < 99) n++; ok('đạn có hạn: bắn đủ số viên thì hết', n === RULES.ammo, n + ' viên'); const cry = q => ev.filter(e => e.e === 'taunt' && e.n === q.n).length
+  let n = 0; while (miss() && n < 99) n++; ok('đạn có hạn: bắn đủ số viên thì hết', n === RULES.ammo, n + ' viên'); const cry = q => ev.filter(e => e.e === 'show' && e.n === q.n).length
   ok('hết băng thì người trốn gần đó, cùng tầng, kêu lên', cry(a) === 1 && cry(b) === 0); run(RULES.reload - 0.3); ok('đang thay băng thì chưa bắn được', !miss()); run(0.5); ok('thay xong có đủ băng mới', d.am === RULES.ammo && miss())
   while (miss()); ok('bắn bừa liên tục thì không bắt người ta kêu mãi được', cry(a) === 1)
   ok('có luật đạn thì hạn đổi đồ ngắn hơn', swapGap({ ammo: true, swap: 45 }) < 45 && swapGap({ swap: 45 }) === 45)

@@ -19,12 +19,14 @@ export class BotBrain {
   }
   sync() { const p = this.p, b = this.b; p.x = b.x; p.y = b.y; p.z = b.z }
   hear(ev) {
-    const d = gap(ev, this.b)
-    if (d > 17 || R() < 0.25 || (this.interest && this.interest.d < d)) return
-    const e = 1.5 + d * 0.17 * (1.5 - this.skill * 0.6)
+    // bóng xuyên tường thì thấy từ xa và biết khá đúng chỗ, tiếng động thì chỉ đoán được khoảng
+    const d = gap(ev, this.b), eye = ev.e === 'show'
+    if (d > (eye ? 26 : 17) || (eye && (this.p.blind > 0 || this.p.stun > 0)) || R() < (eye ? 0.3 : 0.25) || (this.interest && this.interest.d < d)) return
+    const e = eye ? 0.4 + d * 0.06 * (1.5 - this.skill * 0.6) : 1.5 + d * 0.17 * (1.5 - this.skill * 0.6)
     this.interest = { x: ev.x + range(-e, e), z: ev.z + range(-e, e), y: ev.y || 0, r: e + 0.9, d, until: 11, tries: 0 }
     this.path = null
   }
+  exposed() { if (this.mode === 'hidden' && R() < 0.3 + this.skill * 0.4) this.next = Math.min(this.next, range(0.6, 3.5)) } // vừa bị lộ bóng thì tính chuyện đổi chỗ
   go(g, x, z, y = 0) { this.path = g.map.nav.path(this.b.x, this.b.z, x, z, this.b.y, y); this.pi = 0; this.stuck = this.lost = this.jam = 0; return !!this.path }
   again(g) { const e = this.path[this.path.length - 1], q = g.map.nav.path(this.b.x, this.b.z, e[0], e[1], this.b.y, e[2]); if (q) { this.path = q; this.pi = 0 } }
   // đi theo đường, trả về true khi tới nơi
@@ -81,11 +83,12 @@ export class BotBrain {
   }
   // Việc của cả đội: đi cứu người bị đóng băng, hoặc đi nhặt sao. Chỉ rời chỗ khi quanh đó không có thợ săn
   errand(g, near, seen) {
-    if (seen || near < 7 || R() > (g.mode === 'rescue' ? 0.12 + this.skill * 0.2 : 0.03 + this.skill * 0.05)) return false // có người kêu cứu thì phải chạy ngay
+    if (seen || near < 7 || R() > (g.mode === 'rescue' ? 0.12 + this.skill * 0.2 : g.mode === 'star' ? 0.03 + this.skill * 0.05 : 0.01 + this.skill * 0.025)) return false // có người kêu cứu thì phải chạy ngay
     const b = this.b, hs = g.list.filter(q => q.role === 'hunter'), safe = (o, d) => !hs.some(h => gap(h, o) < d), L = o => gap(o, b)
     let l = []
     if (g.mode === 'rescue') l = g.list.filter(q => q.role === 'ice' && L(q) < q.ice * RULES.speed.prop * 0.8 && safe(q, 5) && !g.list.some(o => o !== this.p && o.brain && o.brain.job && o.brain.job.n === q.n)).map(q => ({ n: q.n, x: q.x, y: q.y, z: q.z }))
     else if (g.mode === 'star') l = g.stars.map(s => ({ s: s[0], x: s[1], y: s[4], z: s[2] })).filter(s => safe(s, 6) && !g.list.some(o => o !== this.p && o.brain && o.brain.job && o.brain.job.s === s.s))
+    if (!l.length && this.p.ch[1] < 1) l = g.bombs.map(s => ({ m: s[0], x: s[1], y: s[3], z: s[2] })).filter(s => L(s) < 22 && safe(s, 6) && !g.list.some(o => o !== this.p && o.brain && o.brain.job && o.brain.job.m === s.m))
     const o = l.sort((a, c) => L(a) - L(c))[0], q = o && g.map.nav.near(b.x, b.z, 1.6, g.map.base(b.y))
     if (!q) return false
     b.x = q[0]; b.z = q[1]; b.y = q[2]
@@ -96,7 +99,7 @@ export class BotBrain {
   hide(dt, g) {
     const p = this.p, b = this.b
     if (this.mode === 'job') {
-      const j = this.job, live = g.phase === 'hunt' && (j.n != null ? g.list.some(q => q.n === j.n && q.role === 'ice') : g.stars.some(s => s[0] === j.s))
+      const j = this.job, live = g.phase === 'hunt' && (j.n != null ? g.list.some(q => q.n === j.n && q.role === 'ice') : j.m != null ? g.bombs.some(s => s[0] === j.m) : g.stars.some(s => s[0] === j.s))
       const flee = g.list.some(h => h.role === 'hunter' && gap(h, b) < 4.5 && g.map.world.sees(h.x, h.y + 1.3, h.z, b.x, b.y + 0.3, b.z))
       if (live && !flee) { if (!this.walk(g, dt, RULES.speed.prop)) return; if ((this.wait -= dt) > 0) return }
       this.job = null; this.mode = 'idle'; this.wait = 0; this.path = null
@@ -133,17 +136,17 @@ export class BotBrain {
         if (d < near) near = d
         if (d < 13 && g.map.world.sees(h.x, h.y + 1.3, h.z, b.x, b.y + 0.3, b.z)) seen = true
       }
-      if (g.mode !== 'classic' && this.errand(g, near, seen)) return
+      if ((g.mode !== 'classic' || g.bombs.length) && this.errand(g, near, seen)) return
       const panic = near < 2.4 && seen && R() < 0.035
       if (panic || (this.next <= 0 && !seen && near > 8)) {
         const s = this.chooseSpot(g, panic ? 9 : 4)
-        if (panic && p.ch[1] && near < 5 && R() < 0.7) g.smoke(p)
+        if (panic && p.ch[1] && near < 6 && R() < 0.7) g.smoke(p)
         if (p.ch[0] && R() < (panic ? 0.5 : 0.75)) g.decoy(p, [b.x, b.y, b.z, p.py, p.form])
         const q = s && g.map.nav.near(b.x, b.z, 1.6, g.map.base(b.y))
         if (q) { b.x = q[0]; b.z = q[1]; b.y = q[2]; this.spot = s; if (this.go(g, s.nx, s.nz, s.ny)) { this.mode = 'walk'; p.fl = 0 } }
         this.next = range(26, 70)
       }
-      if (R() < 0.002 && near > 10) g.taunt(p, true)
+      if (R() < 0.002 && near > 10) g.taunt(p)
     }
   }
 

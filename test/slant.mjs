@@ -20,7 +20,7 @@ for (const id of Object.keys(THEMES)) if (!only || only === id) {
     for (const o of m.slant) if (o.fix) {
       const mx = (o.a[0] + o.b[0]) / 2 + o.n[0] * 0.6, mz = (o.a[1] + o.b[1]) / 2 + o.n[1] * 0.6
       // tia bắn thẳng vào mặt tường phải dừng đúng mặt tường
-      if (Math.abs(W.castStatic([mx, 1.8, mz], [-o.n[0], 0, -o.n[1]], 5) - 0.6) > 0.02) { const f = W.free(mx, 1.75, mz, 0.05, 0.1); if (f) ray++ }
+      if (Math.abs(W.castStatic([mx, 1.8, mz], [-o.n[0], 0, -o.n[1]], 5) - 0.6) > 0.02) { const f = W.free(mx, 1.75, mz, 0.05, 0.1); if (f && !m.furn.some(q => !q.y && Math.hypot(q.x - mx, q.z - mz) < 1.6)) ray++ }
       if (!W.free(mx, 0.01, mz, HUMAN.r, HUMAN.h)) continue
       const b = { x: mx, y: 0, z: mz, r: HUMAN.r, h: HUMAN.h, vy: 0 }, x0 = b.x, z0 = b.z; for (let k = 0; k < 12; k++) W.move(b, -Math.sign(o.n[0]) * 4 / 60, -0.01, 0)
       Math.abs(b.z - z0) > 0.04 || Math.hypot(b.x - x0, b.z - z0) > 0.5 ? slide++ : stuck++

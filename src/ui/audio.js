@@ -58,6 +58,9 @@ const S = {
   sos: (o, t) => { for (let i = 0; i < 2; i++) [784, 1175].forEach((f, j) => tone(o, t + i * 0.3 + j * 0.12, 'square', [[0, f], [0.1, f]], 0.12, 0.13, ['lowpass', 2600])) },
   reload: (o, t) => { noise(o, t, 0.06, 0.4, 2600); tone(o, t + 0.02, 'square', [[0, 300], [0.05, 180]], 0.07, 0.16); noise(o, t + 0.42, 0.07, 0.45, 1800); tone(o, t + 0.45, 'square', [[0, 220], [0.05, 420]], 0.08, 0.16) },
   star: (o, t) => [988, 1319].forEach((f, i) => tone(o, t + i * 0.07, 'square', [[0, f], [0.1, f]], i ? 0.26 : 0.08, 0.1, ['lowpass', 3200])),
+  show: (o, t) => { tone(o, t, 'sine', [[0, 1320], [0.14, 1760]], 0.18, 0.16); tone(o, t + 0.13, 'sine', [[0, 1760], [0.2, 1700]], 0.26, 0.12) }, // bóng người trốn vừa hiện
+  seen: (o, t) => { for (let i = 0; i < 2; i++) tone(o, t + i * 0.16, 'triangle', [[0, 520], [0.1, 390]], 0.13, 0.24) }, // mình vừa bị lộ
+  drop: (o, t) => { tone(o, t, 'sine', [[0, 420], [0.16, 130]], 0.18, 0.3); noise(o, t + 0.12, 0.22, 0.3, 700, 0.8, 'lowpass') },
   ui: (o, t) => tone(o, t, 'triangle', [[0, 660], [0.05, 880]], 0.07, 0.1)
 }
 const TAUNT = [

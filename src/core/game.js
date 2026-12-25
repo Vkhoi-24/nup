@@ -7,27 +7,29 @@ import { BotBrain } from './bot.js'
 
 export const RULES = {
   min: 4, max: 10, rounds: 4, hide: 25, hunt: 150, result: 15,
-  swap: 45, decoys: 1, smokeR: 7, smokeT: 2.6, dark: 15, warn: 3, fool: 25, wait: 20, count: 3, caughtStun: 3, shotGap: 0.55, tauntGap: 8,
+  swap: 45, decoys: 1, smokeR: 10.5, smokeT: 5, show: 2.5, dark: 15, warn: 3, fool: 25, wait: 20, count: 3, caughtStun: 3, shotGap: 0.55, tauntGap: 8,
+  // bom khói rơi trên map: mấy quả một ván, chạy gần bao nhiêu thì nhặt được, mang tối đa mấy quả
+  bombs: 2, bombR: 1.2, bombMax: 3,
   // giải cứu: đóng băng bao lâu, đứng cạnh bao lâu, bao gần; điểm cho người cứu và người được cứu
   ice: 15, save: 2, saveR: 2.2, safe: 3, saved: 40, back: 15, haste: 4, hasteX: 1.35,
-  // nhặt sao: thưởng cho người nhặt là hồi một kỹ năng, nín kêu và chạy nhanh; cứ đủ một phần ba số sao thì cả đội được soi thợ săn
+  // nhặt sao: thưởng cho người nhặt là hồi một kỹ năng, một lúc không bị lộ bóng và chạy nhanh; cứ đủ một phần ba số sao thì cả đội được soi thợ săn
   starT: 28, starGap: 6, starR: 1.1, star: 20, hush: 15, eye: 8,
-  // đạn có hạn: bắn hết băng thì tự thay băng mới, đồ giả quanh đó giật mình kêu lên
+  // đạn có hạn: bắn hết băng thì tự thay băng mới, người trốn quanh đó giật mình và lộ bóng
   ammo: 6, reload: 4, startle: 13, startleGap: 18,
   speed: { human: 4.7, hunter: 5.2, prop: 4.2 }, jump: 6.4, gravity: 18, reach: 26
 }
 // Mồi giả hồi đúng bằng hạn đổi đồ bắt buộc của phòng. Phòng tắt luật đổi đồ thì lấy mức mặc định
 export const decoyGap = set => set.swap || RULES.swap
-// Đạn có hạn thì người trốn phải theo luật gắt hơn: đổi đồ sớm hơn, lộ tiếng dày hơn (AMMO.cry)
-export const AMMO = { swap: 0.8, cry: 0.95 }
+// Đạn có hạn thì người trốn phải theo luật gắt hơn: đổi đồ sớm hơn, lộ bóng dày hơn (AMMO.show)
+export const AMMO = { swap: 0.8, show: 0.95 }
 export const swapGap = set => (set.ammo ? Math.round(set.swap * AMMO.swap) : set.swap)
 const tier = (a, b) => Math.abs(a.y - b.y) < 2.2 // cùng tầng
 export const huntersFor = n => (n >= 9 ? 3 : n >= 6 ? 2 : 1)
 // Bù trừ theo cỡ phòng, chỉnh bằng mô phỏng để hai phe gần 50/50. Dương là giúp thợ săn (phòng 4-5 người chỉ có một thợ săn):
-// dò nhanh và rộng hơn, khựng ngắn hơn, người trốn kêu dày hơn. Âm là giúp người trốn, vì phòng đông thì số thợ săn tăng rất nhanh.
+// dò nhanh và rộng hơn, khựng ngắn hơn, người trốn lộ bóng dày hơn. Âm là giúp người trốn, vì phòng đông thì số thợ săn tăng rất nhanh.
 const AID = { 4: 0.85, 5: 1.1, 6: 0.25, 7: 0.42, 8: 0.35, 9: -0.05, 10: -0.2 }
 export const aidFor = n => AID[clamp(n, 4, 10)]
-export const tune = a => ({ taunt: 28 * (1 - 0.42 * a), tauntEnd: 11 - 3 * a, endgame: 30 + 20 * a, radarGap: Math.max(6, 20 - 11 * a), radarR: 10 + 2 * a, wrongStun: Math.max(0.6, 2 - 0.7 * a) })
+export const tune = a => ({ show: 42 * (1 - 0.42 * a), showEnd: 17 - 4 * a, endgame: 30 + 20 * a, radarGap: Math.max(6, 20 - 11 * a), radarR: 10 + 2 * a, wrongStun: Math.max(0.6, 2 - 0.7 * a) })
 // Chế độ chơi. aid cộng vào phần bù trừ theo cỡ phòng, chỉnh bằng mô phỏng (test/sim.mjs)
 export const MODES = {
   classic: { name: 'Lây lan', say: 'Ai bị bắt thì thành thợ săn', aid: 0 },
@@ -58,9 +60,10 @@ export class Game {
     this.th = 'office'; this.nx = null; this.bag = []; this.decoys = []; this.dn = 0; this.ev = null; this.dk = 0; this.setAid(0)
     this.mode = 'classic'; this.stars = []; this.sn = 0; this.got = 0; this.goal = 0; this.sg = 0 // sao đang nằm trên map: [số, x, z, số giây còn lại]
     this.ey = 0; this.bang = 0 // số giây người trốn còn soi thấy thợ săn; chờ tới lần giật mình kế tiếp
+    this.bombs = []; this.bt = []; this.bn = 0; this.fogs = [] // bom khói đang nằm trên map: [số, x, z, y]; các mốc giờ sẽ rơi; đám khói đang bốc
     this.pz = null; this.al = [0, 0] // ván đang tạm dừng vì báo động; số lần báo động và người bấm gần nhất
   }
-  setAid(a) { this.aid = +a.toFixed(2); this.k = tune(this.aid); if (this.set.ammo) { this.k.taunt *= AMMO.cry; this.k.tauntEnd *= AMMO.cry } }
+  setAid(a) { this.aid = +a.toFixed(2); this.k = tune(this.aid); if (this.set.ammo) { this.k.show *= AMMO.show; this.k.showEnd *= AMMO.show } }
   get list() { return [...this.players.values()] }
   count(role) { let n = 0; for (const p of this.players.values()) if (p.role === role) n++; return n }
   touch() { this.rev++ }
@@ -121,7 +124,8 @@ export class Game {
     ;[this.th, this.seed] = this.nx || this.draw()
     this.nx = this.round < this.set.rounds ? this.draw() : null // báo trước để các máy dựng sẵn map kế tiếp
     this.map = makeMap(this.seed, this.th)
-    this.result = null; this.decoys = []; this.dk = 0; this.stars = []; this.got = 0; this.sn = 0; this.sg = 0; this.ey = 0; this.bang = 0
+    this.result = null; this.decoys = []; this.dk = 0; this.stars = []; this.got = 0; this.sn = 0; this.sg = 0; this.ey = 0; this.bang = 0; this.bombs = []; this.fogs = []
+    this.bt = this.set.skill ? Array.from({ length: RULES.bombs }, (_, i) => this.set.hunt * (0.9 - (i + 0.15 + Math.random() * 0.7) * (0.75 / RULES.bombs))) : [] // mỗi quả rơi ở một lúc khác nhau
     const ms = Object.keys(MODES), old = this.round > 1 ? this.mode : ''
     this.mode = this.set.mode === 'mix' ? (l => l[(Math.random() * l.length) | 0])(ms.filter(m => m !== old)) : MODES[this.set.mode] ? this.set.mode : 'classic'
     this.ev = this.set.event ? { k: ['dark', 'swap', 'roll'][(Math.random() * 3) | 0], at: this.set.hunt * (0.34 + Math.random() * 0.3), w: 0 } : null
@@ -137,7 +141,7 @@ export class Game {
       if (p.first) p.hc++
       p.sp = p.first ? this.map.hunterSpawn[h++ % 4] : this.map.hiderSpawn[d++ % 10]
       p.rs = 0; p.got = 0; p.stun = 0; p.cd = 0; p.tc = 0; p.alive = 0; p.caughtAt = 0
-      p.nt = this.k.taunt * (0.6 + Math.random() * 0.8)
+      p.nt = this.k.show * (0.5 + Math.random() * 0.8)
       p.ch = this.set.skill ? [1, 1] : [0, 0]; p.dcd = 0; p.sw = swapGap(this.set); p.blind = 0; p.rdc = 4; p.ice = 0; p.rp = 0; p.sv = 0; p.safe = 0; p.ft = 0; p.am = RULES.ammo; p.rl = 0
       this.spawn(p)
       if (p.brain) p.brain.reset(this)
@@ -171,7 +175,7 @@ export class Game {
     if (a.a === 'alarm') return this.alarm(p, a.i)
     if (this.pz) return
     if (a.a === 'shoot') this.shoot(p, a)
-    else if (a.a === 'taunt') this.taunt(p, true, a.k)
+    else if (a.a === 'taunt') this.taunt(p, a.k)
     else if (a.a === 'decoy') this.decoy(p, a.s)
     else if (a.a === 'smoke') this.smoke(p, a.s)
     else if (a.a === 'radar') this.radar(p)
@@ -210,11 +214,27 @@ export class Game {
     this.decoys.push([++this.dn, r(s[0]), r(s[1]), r(s[2]), r(s[3]), s[4], p.n])
     this.touch()
   }
+  inFog(h, x, y, z) { const d = Math.hypot(h.x - x, h.z - z); return Math.abs(h.y - y) < 2.4 && d < RULES.smokeR && (d < 2 || this.map.world.sees(h.x, h.y + 1.3, h.z, x, y + 0.5, z)) }
+  // đám khói còn bốc thì thợ săn nào chạy vào cũng bị mù tới khi khói tan
+  fogTick(dt) {
+    for (const f of this.fogs) if ((f.t -= dt) > 0.3) for (const h of this.players.values()) if (h.role === 'hunter' && h.blind < f.t - 0.3 && this.inFog(h, f.x, f.y, f.z)) { h.blind = f.t; this.emit({ e: 'haze', n: h.n, t: +f.t.toFixed(1) }); this.touch() }
+    this.fogs = this.fogs.filter(f => f.t > 0)
+  }
+  // ---- bom khói rơi trên map ----
+  // Cả hai phe đều thấy chỗ bom rơi, nhưng chỉ người trốn nhặt được
+  bombTick() {
+    while (this.bt.length && this.t < this.bt[0]) { this.bt.shift(); const s = this.farSpot(this.bombs.map(b => [0, b[1], b[2], 0, b[3]])); if (s) { this.bombs.push([++this.bn, Math.round(s.nx * 100) / 100, Math.round(s.nz * 100) / 100, Math.round(s.ny * 100) / 100]); this.touch(); this.emit({ e: 'drop', x: s.nx, y: s.ny, z: s.nz }) } }
+    for (const b of [...this.bombs]) {
+      const p = this.list.find(o => o.role === 'hider' && o.ch[1] < RULES.bombMax && Math.hypot(o.x - b[1], o.z - b[2]) < RULES.bombR && Math.abs(o.y - b[3]) < 1.2); if (!p) continue
+      this.bombs.splice(this.bombs.indexOf(b), 1); p.ch[1]++; this.touch(); this.emit({ e: 'bomb', n: p.n, x: b[1], y: b[3], z: b[2] })
+    }
+  }
   smoke(p, s) {
     if (this.phase !== 'hunt' || p.role !== 'hider' || !p.ch[1]) return
     p.ch[1]--
     const [x, y, z] = s || [p.x, p.y, p.z], hit = []
-    for (const h of this.players.values()) if (h.role === 'hunter' && Math.abs(h.y - y) < 2.4 && Math.hypot(h.x - x, h.z - z) < RULES.smokeR && (Math.hypot(h.x - x, h.z - z) < 2 || this.map.world.sees(h.x, h.y + 1.3, h.z, x, y + 0.5, z))) { h.blind = RULES.smokeT; hit.push(h.n) }
+    for (const h of this.players.values()) if (h.role === 'hunter' && this.inFog(h, x, y, z)) { h.blind = RULES.smokeT; hit.push(h.n) }
+    this.fogs.push({ x, y, z, t: RULES.smokeT })
     this.emit({ e: 'smoke', n: p.n, x, y, z, b: hit })
     this.touch()
   }
@@ -250,13 +270,13 @@ export class Game {
     if (this.set.ammo && p.am < 1 && this.phase === 'hunt') this.empty(p)
     this.touch()
   }
-  // Hết băng đạn: tự thay băng mới. Tiếng thay băng làm đồ giả quanh đó giật mình kêu lên, nên bắn hụt cả băng vẫn có manh mối
+  // Hết băng đạn: tự thay băng mới. Tiếng thay băng làm người trốn quanh đó giật mình và lộ bóng, nên bắn hụt cả băng vẫn có manh mối
   empty(p) {
     p.rl = RULES.reload
     const l = this.bang > 0 ? [] : this.list.filter(o => o.role === 'hider' && tier(o, p) && Math.hypot(o.x - p.x, o.z - p.z) < RULES.startle)
     if (l.length) this.bang = RULES.startleGap
     this.emit({ e: 'reload', n: p.n, x: p.x, y: p.y, z: p.z, c: l.length, q: l.map(o => o.n) })
-    for (const o of l) this.taunt(o, false)
+    for (const o of l) this.reveal(o)
   }
   // ---- chế độ Giải cứu ----
   toIce(p) {
@@ -264,10 +284,10 @@ export class Game {
     this.touch()
   }
   thaw(p, by) {
-    p.role = 'hider'; p.ice = 0; p.rp = 0; p.safe = RULES.safe; p.ft = RULES.haste; p.sw = swapGap(this.set); p.nt = this.k.taunt; p.ch = this.set.skill ? [1, 1] : [0, 0]; p.dcd = 0
+    p.role = 'hider'; p.ice = 0; p.rp = 0; p.safe = RULES.safe; p.ft = RULES.haste; p.sw = swapGap(this.set); p.nt = this.k.show; p.ch = this.set.skill ? [1, 1] : [0, 0]; p.dcd = 0
     p.rs += RULES.back; p.score += RULES.back
-    by.rs += RULES.saved; by.score += RULES.saved; by.s[5]++; by.ft = RULES.haste; by.nt = Math.max(by.nt, RULES.hush) // người cứu được điểm, hồi đủ kỹ năng, chạy nhanh và nín kêu một lúc
-    if (this.set.skill) { by.ch = [1, 1]; by.dcd = 0 }
+    by.rs += RULES.saved; by.score += RULES.saved; by.s[5]++; by.ft = RULES.haste; by.nt = Math.max(by.nt, RULES.hush) // người cứu được điểm, hồi đủ kỹ năng, chạy nhanh và một lúc không bị lộ bóng
+    if (this.set.skill) { by.ch = [1, Math.max(1, by.ch[1])]; by.dcd = 0 }
     if (p.brain) { p.brain.reset(this); p.brain.reform(this) }
     this.touch()
     this.emit({ e: 'thaw', n: p.n, by: by.n, x: p.x, y: p.y, z: p.z })
@@ -279,15 +299,20 @@ export class Game {
     if (!by && (p.ice -= dt) <= 0) { const y = p.y; this.toHunter(p); p.y = y; this.emit({ e: 'melt', n: p.n }); this.checkEnd() }
   }
   // ---- chế độ Nhặt sao ----
-  addStar() {
+  // chỗ thoáng để thả sao hoặc bom khói
+  farSpot(others) {
     let best = null, bs = -1
     for (let i = 0; i < 16; i++) { // ưu tiên chỗ xa thợ săn và xa các sao khác
       const s = this.map.spots[(Math.random() * this.map.spots.length) | 0]; let d = 14 + Math.random() * 6
-      for (const o of this.stars) d = Math.min(d, Math.hypot(o[1] - s.nx, o[2] - s.nz, (o[4] - s.ny) * 2))
+      for (const o of others) d = Math.min(d, Math.hypot(o[1] - s.nx, o[2] - s.nz, (o[4] - s.ny) * 2))
       for (const h of this.players.values()) if (h.role === 'hunter') d = Math.min(d, Math.hypot(h.x - s.nx, h.z - s.nz, (h.y - s.ny) * 2))
       for (const h of this.players.values()) if (h.role === 'hider' && Math.hypot(h.x - s.nx, h.z - s.nz) < 4 && Math.abs(h.y - s.ny) < 2) d *= 0.1 // không mọc ngay chỗ người trốn đang đứng, để ai cũng phải đi nhặt
       if (d > bs) { bs = d; best = s }
     }
+    return best
+  }
+  addStar() {
+    const best = this.farSpot(this.stars)
     if (best) this.stars.push([++this.sn, Math.round(best.nx * 100) / 100, Math.round(best.nz * 100) / 100, RULES.starT * (0.8 + Math.random() * 0.4), Math.round(best.ny * 100) / 100])
   }
   starTick(dt) {
@@ -299,7 +324,7 @@ export class Game {
       if (!p) { if ((s[3] -= dt) <= 0) { this.stars.splice(this.stars.indexOf(s), 1); this.touch() } continue } // lâu không ai nhặt thì dời chỗ, để thợ săn không rình mãi một sao
       this.stars.splice(this.stars.indexOf(s), 1); this.got++
       p.rs += RULES.star; p.score += RULES.star; p.s[6]++
-      // thưởng riêng: hồi mồi giả hoặc bom khói, chạy nhanh, không bị tự kêu một lúc
+      // thưởng riêng: hồi mồi giả hoặc bom khói, chạy nhanh, một lúc không bị lộ bóng
       let k = ''; if (this.set.skill) { if (!p.ch[0]) { p.ch[0] = 1; p.dcd = 0; k = 'decoy' } else if (!p.ch[1]) { p.ch[1] = 1; k = 'smoke' } }
       p.ft = RULES.haste; p.nt = Math.max(p.nt, RULES.hush)
       const part = Math.ceil(this.goal / 3), eye = this.got % part === 0 && this.got < this.goal // thưởng cả đội
@@ -316,11 +341,19 @@ export class Game {
     if (p.brain) p.brain.reset(this)
     this.touch()
   }
-  taunt(p, own, k) {
+  // Lộ bóng: thợ săn nhìn thấy hình của người trốn xuyên qua tường trong RULES.show giây. Mồi giả lộ thay một nửa số lần
+  reveal(p) {
     if (this.phase !== 'hunt' || p.role !== 'hider') return
-    if (own) { if (p.tc > 0) return; p.tc = RULES.tauntGap; p.rs += 10; p.score += 10; p.s[2]++ }
-    const d = !own && this.decoys.find(d => d[6] === p.n), fake = d && Math.random() < 0.5 // mồi giả kêu thay một nửa số lần
-    const ev = { e: 'taunt', n: p.n, k: k == null ? (Math.random() * 6) | 0 : k, x: fake ? d[1] : p.x, y: fake ? d[2] : p.y, z: fake ? d[3] : p.z, own: own ? 1 : 0, d: fake ? 1 : 0 }
+    p.lt = this.t; const d = this.decoys.find(d => d[6] === p.n), fake = d && Math.random() < 0.5
+    const ev = { e: 'show', n: p.n, d: fake ? d[0] : 0, x: fake ? d[1] : p.x, y: fake ? d[2] : p.y, z: fake ? d[3] : p.z }
+    this.emit(ev)
+    if (p.brain && !fake) p.brain.exposed()
+    for (const b of this.players.values()) if (b.brain && b.role === 'hunter') b.brain.hear(ev)
+  }
+  taunt(p, k) { // người chơi tự bấm nút Trêu để lấy điểm
+    if (this.phase !== 'hunt' || p.role !== 'hider' || p.tc > 0) return
+    p.tc = RULES.tauntGap; p.rs += 10; p.score += 10; p.s[2]++
+    const ev = { e: 'taunt', n: p.n, k: k == null ? (Math.random() * 6) | 0 : k, x: p.x, y: p.y, z: p.z }
     this.emit(ev)
     for (const b of this.players.values()) if (b.brain && b.role === 'hunter') b.brain.hear(ev)
   }
@@ -328,7 +361,7 @@ export class Game {
     this.emit({ e: 'event', k })
     if (k === 'dark') this.dk = RULES.dark
     for (const p of this.list) if (p.role === 'hider') {
-      if (k === 'roll') { this.taunt(p, false); p.nt = this.k.taunt * (0.8 + Math.random() * 0.4) }
+      if (k === 'roll') { this.reveal(p); p.nt = this.k.show * (0.8 + Math.random() * 0.4) }
       if (k === 'swap') { p.mg = 3; if (p.brain) p.brain.reform(this) }
     }
     this.touch()
@@ -348,7 +381,7 @@ export class Game {
     if (!win) win = alive.length && this.mode !== 'star' ? 'hider' : 'hunter' // nhặt sao: hết giờ mà chưa đủ sao thì thợ săn thắng
     if (win === 'hider') for (const p of alive) { p.rs += 50; p.score += 50 }
     else for (const p of this.list) if (p.first) { p.rs += 50; p.score += 50 }
-    this.stars = []
+    this.stars = []; this.bombs = []; this.fogs = []
     this.result = { win, alive: alive.map(p => p.n), left: Math.max(0, Math.round(this.t)) }
     this.dk = 0
     this.phase = this.round >= this.set.rounds ? 'final' : 'result'
@@ -385,12 +418,12 @@ export class Game {
           p.rs += g; p.score += g; p.s[4] += dt
           if (this.set.swap && (p.sw -= dt) <= 0 && p.brain) p.brain.reform(this)
           p.nt -= dt
-          if (this.t < this.k.endgame && p.nt > this.k.tauntEnd) p.nt = this.k.tauntEnd * (0.3 + Math.random() * 0.7)
-          if (p.nt <= 0) { p.nt = (this.t < this.k.endgame ? this.k.tauntEnd : this.k.taunt) * (0.9 + Math.random() * 0.2); this.taunt(p, false) }
+          if (this.t < this.k.endgame && p.nt > this.k.showEnd) p.nt = Math.max(this.k.showEnd * (0.3 + Math.random() * 0.7), 8 - (p.lt - this.t || 99)) // vừa lộ xong thì được yên ít nhất 8 giây
+          if (p.nt <= 0) { p.nt = (this.t < this.k.endgame ? this.k.showEnd : this.k.show) * (0.8 + Math.random() * 0.4); this.reveal(p) }
         }
       }
     }
-    if (this.phase === 'hunt') { if (this.mode === 'rescue') { for (const p of this.list) if (p.role === 'ice') this.frozen(p, dt) } else if (this.mode === 'star') this.starTick(dt) }
+    if (this.phase === 'hunt') { this.bombTick(); this.fogTick(dt); if (this.mode === 'rescue') { for (const p of this.list) if (p.role === 'ice') this.frozen(p, dt) } else if (this.mode === 'star') this.starTick(dt) }
     if (this.dk > 0 && (this.dk -= dt) <= 0) { this.dk = 0; this.touch() }
     if (this.phase === 'hunt' && this.ev && this.t < this.ev.at) {
       if (!this.ev.w) { this.ev.w = 1; this.emit({ e: 'warn', k: this.ev.k }) }
@@ -410,21 +443,21 @@ export class Game {
   }
   full() {
     return {
-      ph: this.phase, md: this.mode, sr: this.stars.map(s => [s[0], s[1], s[2], Math.round(s[3]), s[4]]), ey: +Math.max(0, this.ey).toFixed(1), sc: [this.got, this.goal], t: this.t, rd: this.round, seed: this.seed, th: this.th, nx: this.nx, dc: this.decoys, dk: +this.dk.toFixed(1), ev: this.ev, pz: this.pz, al: this.al, aid: this.aid, set: this.set, res: this.result, ord: this.order, rev: this.rev,
+      ph: this.phase, md: this.mode, sr: this.stars.map(s => [s[0], s[1], s[2], Math.round(s[3]), s[4]]), bm: this.bombs, bt: this.bt, ey: +Math.max(0, this.ey).toFixed(1), sc: [this.got, this.goal], t: this.t, rd: this.round, seed: this.seed, th: this.th, nx: this.nx, dc: this.decoys, dk: +this.dk.toFixed(1), ev: this.ev, pz: this.pz, al: this.al, aid: this.aid, set: this.set, res: this.result, ord: this.order, rev: this.rev,
       pl: this.list.map(p => ({ id: p.id, n: p.n, name: p.name, bot: p.bot, color: p.color, role: p.role, first: p.first, score: Math.round(p.score), rs: Math.round(p.rs), hc: p.hc, got: p.got, sp: p.sp, cv: p.cv || 0, st: p.stun > 0 ? +p.stun.toFixed(1) : 0, form: p.form, ch: p.ch, bl: p.blind > 0 ? +p.blind.toFixed(1) : 0, rdc: Math.max(0, Math.round(p.rdc)), dcd: +Math.max(0, p.dcd || 0).toFixed(1), s: p.s.map(Math.round), sv: p.sv, am: p.am, ...(p.rl > 0 ? { rl: +p.rl.toFixed(1) } : {}), ...(p.ft > 0 ? { ft: +p.ft.toFixed(1) } : {}), ...(p.role === 'ice' ? { ice: +p.ice.toFixed(1), rp: +p.rp.toFixed(2) } : {}) }))
     }
   }
   // Tiếp quản phòng khi chủ phòng cũ thoát
   static restore(full, states, emit) {
     const g = new Game(emit)
-    Object.assign(g, { phase: full.ph, mode: full.md || 'classic', stars: (full.sr || []).map(s => [s[0], s[1], s[2], s[3], s[4] || 0]), ey: full.ey || 0, got: (full.sc || [0])[0], goal: (full.sc || [0, 0])[1], t: full.t, round: full.rd, seed: full.seed, set: full.set, result: full.res, order: full.ord, rev: full.rev + 1000, th: full.th, nx: full.nx, decoys: full.dc || [], dk: full.dk || 0, ev: full.ev, pz: full.pz || null, al: full.al || [0, 0] })
+    Object.assign(g, { phase: full.ph, mode: full.md || 'classic', stars: (full.sr || []).map(s => [s[0], s[1], s[2], s[3], s[4] || 0]), bombs: full.bm || [], bt: full.bt || [], bn: (full.bm || []).reduce((m, b) => Math.max(m, b[0]), 9), ey: full.ey || 0, got: (full.sc || [0])[0], goal: (full.sc || [0, 0])[1], t: full.t, round: full.rd, seed: full.seed, set: full.set, result: full.res, order: full.ord, rev: full.rev + 1000, th: full.th, nx: full.nx, decoys: full.dc || [], dk: full.dk || 0, ev: full.ev, pz: full.pz || null, al: full.al || [0, 0] })
     g.setAid(full.aid || 0)
     g.sn = g.stars.reduce((m, s) => Math.max(m, s[0]), 0)
     g.dn = g.decoys.reduce((m, d) => Math.max(m, d[0]), 0)
     if (g.phase !== 'lobby') g.map = makeMap(g.seed, g.th)
     for (const o of full.pl) {
       const s = states.get(o.n)
-      const p = { ...o, x: o.sp[0], y: 0, z: o.sp[1], yaw: 0, pitch: 0, py: 0, fl: 0, stun: o.st, cd: 0, tc: 0, nt: g.k.taunt * Math.random(), vy: 0, sw: o.bot ? swapGap(g.set) * (0.5 + Math.random() * 0.5) : 0, mg: 5, blind: o.bl || 0, dcd: o.dcd || 0, ice: o.ice || 0, rp: o.rp || 0, safe: 0, ft: o.ft || 0, rl: o.rl || 0 }
+      const p = { ...o, x: o.sp[0], y: 0, z: o.sp[1], yaw: 0, pitch: 0, py: 0, fl: 0, stun: o.st, cd: 0, tc: 0, nt: g.k.show * (0.3 + Math.random() * 0.7), vy: 0, sw: o.bot ? swapGap(g.set) * (0.5 + Math.random() * 0.5) : 0, mg: 5, blind: o.bl || 0, dcd: o.dcd || 0, ice: o.ice || 0, rp: o.rp || 0, safe: 0, ft: o.ft || 0, rl: o.rl || 0 }
       if (s) Object.assign(p, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch, form: s.form, py: s.py, fl: s.fl & 7 })
       if (p.bot) { p.brain = new BotBrain(p); if (g.map) p.brain.reset(g, true) }
       g.players.set(p.id, p)

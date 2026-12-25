@@ -115,18 +115,18 @@ export const floorMap = k => (FX[k] ? once('fx' + k, () => canvasTex(512, 512, (
 const cloud = (g, x, y, s, a, c = '255,255,255') => { for (const [dx, dy, r] of [[0, 0, 1], [-1.1, 0.2, 0.7], [1.15, 0.22, 0.75], [0.5, -0.35, 0.8], [-0.55, -0.25, 0.65], [2, 0.4, 0.45], [-1.9, 0.42, 0.42]]) { const R = r * s, q = g.createRadialGradient(x + dx * s, y + dy * s * 0.6, 0, x + dx * s, y + dy * s * 0.6, R); q.addColorStop(0, `rgba(${c},${a})`); q.addColorStop(0.55, `rgba(${c},${a * 0.6})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(x + dx * s - R, y + dy * s * 0.6 - R, R * 2, R * 2) } }
 const wrap = (g, w, x, ...a) => { for (const o of [-w, 0, w]) cloud(g, x + o, ...a) } // vẽ lặp hai mép để bầu trời không có vệt nối
 export const skyTex = kind => once('sky' + kind, () => canvasTex(2048, 1024, (g, w, h) => {
-  const R = rng(kind.length * 31 + 5), S = { day: [[0, '#4f9fdc'], [0.32, '#8cc6ee'], [0.5, '#e6f3f8'], [0.51, '#cfe0c0'], [1, '#9fbf7f']], sea: [[0, '#2f8fdc'], [0.3, '#6fc0ef'], [0.485, '#dff4fb'], [0.5, '#cdeaf5'], [1, '#bfe3ef']], dusk: [[0, '#1f2354'], [0.2, '#3a3576'], [0.36, '#7a4a8c'], [0.45, '#d9766a'], [0.495, '#f7b56a'], [0.52, '#8a5a5a'], [1, '#4a3a44']] }[kind]
+  const R = rng(kind.length * 31 + 5), S = { day: [[0, '#6faac4'], [0.3, '#a5d0d6'], [0.46, '#dcece2'], [0.51, '#cddcc6'], [1, '#9db58a']], sea: [[0, '#5fa6c2'], [0.28, '#98cdd6'], [0.46, '#dceee6'], [0.5, '#d2e7e1'], [1, '#bfdcd6']], dusk: [[0, '#1f2354'], [0.2, '#3a3576'], [0.36, '#7a4a8c'], [0.45, '#d9766a'], [0.495, '#f7b56a'], [0.52, '#8a5a5a'], [1, '#4a3a44']] }[kind]
   const q = g.createLinearGradient(0, 0, 0, h); for (const [a, c] of S) q.addColorStop(a, c); g.fillStyle = q; g.fillRect(0, 0, w, h)
   if (kind === 'dusk') { for (let i = 0; i < 420; i++) { const y = R() * R() * h * 0.42; g.fillStyle = `rgba(255,250,230,${0.25 + R() * 0.65})`; g.beginPath(); g.arc(R() * w, y, 0.7 + R() * 1.3, 0, 7); g.fill() } const mx = 520, my = 210; let m = g.createRadialGradient(mx, my, 20, mx, my, 150); m.addColorStop(0, 'rgba(255,240,200,.55)'); m.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = m; g.fillRect(mx - 150, my - 150, 300, 300); g.fillStyle = '#fff4d4'; g.beginPath(); g.arc(mx, my, 34, 0, 7); g.fill(); for (let i = 0; i < 9; i++) wrap(g, w, R() * w, h * (0.36 + R() * 0.1), 40 + R() * 60, 0.32, '255,150,130') }
   else for (let i = 0; i < 15; i++) wrap(g, w, R() * w, h * (0.16 + R() * 0.27), 26 + R() * 62, 0.55)
 }))
 export const gardenTex = () => once('gwin', () => canvasTex(1024, 512, (g, w, h) => {
-  const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#8fcdf0'); s.addColorStop(0.6, '#e4f4f4'); s.addColorStop(1, '#f4f4d8'); g.fillStyle = s; g.fillRect(0, 0, w, h)
+  const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#9cc8d2'); s.addColorStop(0.6, '#dfece4'); s.addColorStop(1, '#eef0da'); g.fillStyle = s; g.fillRect(0, 0, w, h)
   const R = rng(19); for (let i = 0; i < 5; i++) cloud(g, 90 + i * 210, 80 + R() * 60, 34, 0.7)
-  for (const [c, y, r, n] of [['#a9cf9a', 0.68, 60, 18], ['#7fb573', 0.8, 58, 18], ['#5c9a5a', 0.95, 60, 16]]) for (let i = 0; i < n; i++) { g.fillStyle = c; g.beginPath(); g.arc((i / n) * w + R() * 30, h * y + R() * 26, r * (0.7 + R() * 0.6), 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,220,.1)'; g.beginPath(); g.arc((i / n) * w + R() * 30 - 12, h * y - 14, r * 0.4, 0, 7); g.fill() }
+  for (const [c, y, r, n] of [['#b4cdb4', 0.68, 60, 18], ['#88ae8c', 0.8, 58, 18], ['#628f6e', 0.95, 60, 16]]) for (let i = 0; i < n; i++) { g.fillStyle = c; g.beginPath(); g.arc((i / n) * w + R() * 30, h * y + R() * 26, r * (0.7 + R() * 0.6), 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,220,.1)'; g.beginPath(); g.arc((i / n) * w + R() * 30 - 12, h * y - 14, r * 0.4, 0, 7); g.fill() }
 }))
 export const waterTex = () => once('water', () => canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#36aecb'; g.fillRect(0, 0, w, h); const R = rng(3)
+  g.fillStyle = '#45a0a8'; g.fillRect(0, 0, w, h); const R = rng(3)
   for (let i = 0; i < 130; i++) { const x = R() * w, y = R() * h, L = 30 + R() * 90; g.strokeStyle = R.pick(['rgba(255,255,255,.22)', 'rgba(20,110,150,.22)', 'rgba(160,235,245,.25)']); g.lineWidth = 2 + R() * 3; for (const o of [-w, 0, w]) { g.beginPath(); g.moveTo(x + o, y); g.quadraticCurveTo(x + o + L / 2, y - 7 - R() * 6, x + o + L, y); g.stroke() } }
 }, true))
 export const foamTex = () => once('foam', () => canvasTex(1024, 128, (g, w, h) => { const R = rng(8); for (let k = 0; k < 2; k++) for (let x = 0; x < w; x += 5) { const y = h * (0.45 + k * 0.28) + Math.sin((x / w) * Math.PI * 8 + k) * 10 + Math.sin((x / w) * Math.PI * 22) * 5; for (let i = 0; i < 3; i++) { g.fillStyle = `rgba(255,255,255,${0.35 - k * 0.12})`; g.beginPath(); g.arc(x + R() * 7, y + R() * 11, 3 + R() * 6, 0, 7); g.fill() } } }, true))
@@ -148,4 +148,11 @@ export function aoTex(map, px, b0 = { x0: -map.W / 2, x1: map.W / 2, z0: -map.D 
     g.shadowColor = 'transparent'; g.shadowOffsetX = 0
     for (let i = 0; i < 26; i++) { const x = R() * w, y = R() * h, r = (1.5 + R() * 3) * px, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(50,35,20,.07)'); q.addColorStop(1, 'rgba(50,35,20,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2) }
   })
+}
+
+// cụm khói mềm: nhiều đốm mờ chồng lên nhau
+export const puffTex = () => {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 128
+  for (let i = 0; i < 46; i++) { const a = i * 2.4, r = Math.sqrt(i / 46) * 40, x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r, q = 12 + ((i * 7) % 5) * 2.6, h = g.createRadialGradient(x, y, 0, x, y, q); h.addColorStop(0, 'rgba(255,255,255,.34)'); h.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = h; g.fillRect(0, 0, 128, 128) }
+  return new THREE.CanvasTexture(c)
 }

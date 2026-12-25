@@ -11,7 +11,7 @@ export const BROKERS = opt('mqtt') ? opt('mqtt').split(',') : ['wss://broker.emq
 // Mọi máy dùng chung một danh sách cố định để chắc chắn gặp nhau
 const NOSTR = opt('nostr') ? opt('nostr').split(',') : [...new Set(['wss://nos.lol', 'wss://relay.damus.io', ...defaultRelayUrls.slice(0, 6)])]
 const P2P = opt('p2p') !== '0', RELAY = opt('relay') !== '0'
-const APP = 'nup-tron-tim-van-phong/v6'
+const APP = 'nup-tron-tim-van-phong/v7'
 
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
 

@@ -20,6 +20,7 @@ const D = { // tên, loại tường hẻm, nhãn đồ, nội thất kê dọc 
 }
 export function addLanes(th) {
   const [name, wall, tags, furn, deco, inS, outS] = D[th.id]
+  th.H0 = th.H; th.H = +(th.H * 1.25).toFixed(2) // trần cao thêm 25%
   th.zones.alley = { name, wall, lane: true, merge: true, gen: gen(tags, deco) }
   th.zones.lane = { name, wall: outS ? outS[0] : wall, sky: true, lane: true, merge: true, gen: gen(tags, deco) }
   th.more = { ...(th.more || {}), alley: furn, lane: furn }

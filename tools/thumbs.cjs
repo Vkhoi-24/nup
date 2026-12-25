@@ -2,7 +2,7 @@
 // Cách dùng: phục vụ thư mục docs ở cổng 8123 rồi chạy `node tools/thumbs.cjs` (cần playwright). Kết quả ghi vào src/ui/thumbs.js, sau đó build lại.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path')
 // [khu vực, hạt giống, x lệch, z lệch, góc nhìn]: để trống thì tự tìm góc thoáng nhất
-const PICK = JSON.parse(process.argv[2] || 'null') || { office: 1, mart: 1, cafe: 2, depot: 3, tet: 2, school: 1, home: 1, beach: 1 }
+const PICK = JSON.parse(process.argv[2] || 'null') || { office: 2, mart: 3, cafe: 1, depot: 1, tet: 0, school: 3, home: 1, beach: 3 }
 const sheet = process.argv[3]
 ;(async () => {
   const b = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist'] })
@@ -24,7 +24,7 @@ const sheet = process.argv[3]
       const [x, z, a] = best, h = m.up && m.up.hole; c.fov = h ? 66 : 58; c.aspect = 1.6; c.updateProjectionMatrix(); c.position.set(x, 2.25, z); c.lookAt(x + Math.sin(a) * 6, 1.05, z + Math.cos(a) * 6)
       if (h) { const e = m.up.back < 0 ? h.z1 - 0.4 : h.z0 + 0.4; c.position.set(h.x0 + (h.x1 - h.x0) * 0.42, 1.9, e); c.lookAt(h.x0 + (h.x1 - h.x0) * 0.58, 2.35, m.up.ge) } // đứng giữa sảnh nhìn lên lầu
       v.fx(0.016); v.r.shadowMap.needsUpdate = true; for (let i = 0; i < 12; i++) { v.render(); await new Promise(r => setTimeout(r, 80)) } v.render()
-      const q = document.createElement('canvas'); q.width = 288; q.height = 180; const g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(v.r.domElement, 0, 0, 288, 180); return q.toDataURL('image/webp', 0.72)
+      const q = document.createElement('canvas'); q.width = 288; q.height = 180; const g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(v.r.domElement, 0, 0, 288, 180); return q.toDataURL('image/webp', 0.6)
     }, [id, n])
     if (sheet) fs.writeFileSync(path.join(sheet, `t_${id}${n}.webp`), Buffer.from(u.split(',')[1], 'base64')); else out[id] = u
   }

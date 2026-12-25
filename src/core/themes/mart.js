@@ -1,6 +1,6 @@
 // Siêu thị mini: trần cao, kệ hàng hai mặt ở giữa, quầy lạnh và kho phía sau, thu ngân phía trước
 import { tagList } from '../props.js'
-import { shelfUnit } from './office.js'
+import { shelfUnit, onCounter } from './office.js'
 
 const aisle = tag => (g, R) => {
   const three = R.chance(0.5), us = three ? [-4.6, 0, 4.6] : [-5.2, -1.75, 1.75, 5.2]
@@ -14,6 +14,7 @@ const aisle = tag => (g, R) => {
 }
 export const mart = {
   id: 'mart', name: 'Siêu thị mini', H: 3.8, cols: [14, 14, 14, 14], rows: [9, 12, 9], start: 'check', fill: 0.62, aid: 0.22, max: 206,
+  pairs: [['stock', 'cold', 2], ['fresh', 'check', 2], ['cold', 'drink', 2], ['snack', 'dry', 1], ['bake', 'snack', 1]],
   plan: R => [R.shuffle(['stock', 'cold', 'bake', R.pick(['stock', 'cold'])]), R.shuffle(['dry', 'snack', 'drink', R.pick(['dry', 'snack', 'drink'])]), R.shuffle(['check', 'fresh', 'house', R.pick(['fresh', 'house'])])],
   zones: {
     dry: { name: 'Đồ khô', gen: aisle('dry') }, snack: { name: 'Bánh kẹo', gen: aisle('snack') }, drink: { name: 'Nước uống', gen: aisle('drink') },
@@ -28,9 +29,8 @@ export const mart = {
       g.d('hangsign', 0, 0.6, 2.9, 's', 0); g.rim('floor', 4, 0.7); g.mid('floor', 3, 0.6); g.s('floor', -5.8, 1, 'e', 0.8)
     } },
     bake: { name: 'Quầy bánh', gen(g, R) {
-      for (const u of [-3.2, -0.9]) g.f('showcase', u, -1.5, 's', { tag: 'bakery' })
-      const c = g.f('counter', -2.2, -3.9, 's'); for (const a of [-1.1, -0.4, 0.4, 1.1]) g.top(c, 'bakery', a, 0, 0.92, 0.8)
-      g.f('roaster', 0.6, -3.8, 's', { v: 2 }); g.d('hangsign', -2, -1.5, 2.9, 's', 1)
+      const c = g.row(['counter', 'roaster'], -1.4, -4.2, 's', { v: 2, room: [2.4, 3] }); onCounter(g, c[0], 'bakery', 0.8); for (const a of [-0.4, 1.9]) g.by(c[0], 'showcase', a, 2.3, 0, { tag: 'bakery' }) // quầy bán đứng trước lò
+      g.d('hangsign', -2, -1.5, 2.9, 's', 1)
       for (const [u, v] of [[3.4, -1.6], [5.4, 1.6], [2.6, 2.2]]) { g.f('sqt', u, v, 's', { tag: 'bakery' }); g.around('seat', u, v, 0.85, 0.85, 0.65) }
       for (const u of [-4.8, -1.6]) g.f('produce', u, 2.2, 's', { tag: 'bakery' })
       g.rim('floor', 4, 0.7); g.corners('corner', 0.7)
@@ -38,7 +38,7 @@ export const mart = {
     check: { name: 'Quầy thu ngân', gen(g, R) {
       for (const u of [-4.2, -1.4, 1.4, 4.2]) { if (R.chance(0.08)) continue; g.f('checkout', u, -0.8, 'e', { tag: 'small' }); g.s('stool', u - 0.8, -0.8, 'e', 0.7); if (R.chance(0.6)) g.s('floor', u + 0.8, -2.9, 'e', 0.7) }
       for (let i = 0; i < 6; i++) g.s('carts', -5 + i * 0.75, 3.4, 's', 0.85, 0.03)
-      g.f('atm', 5.9, 3.7, 'n'); g.f('vending', 4.7, 3.8, 'n'); g.d('hangsign', 0, -0.8, 3.0, 's', 2)
+      g.row(['vending', 'atm'], 5.2, 3.8, 'n', { gap: 0.12 }); g.d('hangsign', 0, -0.8, 3.0, 's', 2)
       g.rim('floor', 4, 0.7); g.s('corner', 3.4, 3.7, 'n', 0.9); g.s('corner', -6.2, -3.8, 's', 0.8)
     } },
     fresh: { name: 'Rau củ quả', gen(g, R) {
@@ -51,6 +51,7 @@ export const mart = {
       g.rim('tools', 5, 0.8); g.mid('floor', 3, 0.7); g.corners('corner', 0.7)
     } }
   },
+  groups: { stock: [['books', 'stock'], ['stack', 'stock'], ['books', 'stock']] },
   hang: { '*': [['promo', 1.9], ['promo', 1.9], ['clockw', 2.5]], stock: [['notice', 1.6]] },
   // [nội thất, nhãn đồ đặt lên, true nếu kê giữa phòng]
   area: 26, more: {

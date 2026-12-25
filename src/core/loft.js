@@ -13,7 +13,8 @@ const U = { // ô thông tầng nên chọn, phòng trên lầu, sàn thay thế
 }
 const T = 0.3, GAL = 2.7, SW = 1.5, eps = 0.03
 export function loft(g, R, th, cells, hx, hz) {
-  const u = U[th.id], Z = th.zones, H = th.H || 3.2, y = Math.min(H, 3.4) + T, under = y - T, H2 = y + (u.sky ? 3.0 : 3.1)
+  const u = U[th.id], Z = th.zones, H = th.H, y = Math.min(H, u.sky ? 3.4 : 4.25) + T, under = y - T, H2 = y + (u.sky ? 3.6 : 3.9)
+  const run = Math.min(y * 1.24, 4.55) + 0.45
   const sky = c => !!Z[c.kind].sky, want = !!u.sky, G = th.id === 'depot' ? 3.2 : GAL
   // ---- chọn chỗ ----
   const reach = (c, s) => {
@@ -25,7 +26,7 @@ export function loft(g, R, th, cells, hx, hz) {
   let best = null, bs = -1
   for (const c of cells) {
     const r = R() * 7, k = u.at.indexOf(c.kind)
-    if (k < 0 || sky(c) !== want || c.w < 9.4 || c.d < 8.6) continue
+    if (k < 0 || sky(c) !== want || c.w < 9.4 || c.d < G + run + 1.05) continue
     const a = reach(c, -1), b = reach(c, 1), v = a + b + r - k * 1.5
     if (a + b >= 8 && v > bs) { bs = v; best = [c, a, b] }
   }
@@ -44,7 +45,7 @@ export function loft(g, R, th, cells, hx, hz) {
   const floors = up.map(q => ({ x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1 })), boxes = floors.map(b => ({ ...b, y0: under, y1: y }))
   const o = { cell: c, cells: up, floors, y, H2, H, under, rect, hole, back, ge, sky: want, floor: u.floor, stairs: [], rails: [], boxes, posts: [], area: floors.reduce((a, b) => a + (b.x1 - b.x0) * (b.z1 - b.z0), 0) }
   // ---- cầu thang ----
-  const run = y * 1.24 + 0.45, off = Math.min(1.45, (c.w - 2 * SW) / 6)
+  const off = Math.min(1.45, (c.w - 2 * SW) / 6)
   for (const s of [-1, 1]) {
     const x0 = s < 0 ? c.x0 + off : c.x1 - off - SW, x1 = x0 + SW, st = { x0, x1, z0: back < 0 ? ge : ge - run, z1: back < 0 ? ge + run : ge, vert: true, top: ge, y, run, flat: 0.45, dir: back }
     o.stairs.push(st)
