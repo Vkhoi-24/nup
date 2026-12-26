@@ -636,10 +636,10 @@ function frame(now) {
     view.highlight(aim); app.aim = aim; pins(now, aim)
     for (const s of $('#ears').children) s.style.transform = `rotate(${-wrapPi(+s.dataset.a - app.yaw)}rad)`
     if (now - hudT > 90) { hudT = now; hudFast() }
-    view.adapt(ms)
+    view.adapt(ms, app.phase === 'hunt' ? 'play' : app.phase === 'result' || app.phase === 'final' ? 'calm' : '')
     // đứng chờ kết quả thì tranh thủ dựng sẵn map kế tiếp
     if ((app.phase === 'result' || (app.phase === 'hide' && h)) && app.full.nx) preload(4)
-  } else { view.marks([], []); view.shades([], now); diorama(now / 1000, dt) }
+  } else { view.marks([], []); view.shades([], now); diorama(now / 1000, dt); view.adapt(ms, 'menu') }
   view.fx(dt); view.render()
 }
 function preload(ms) { const [th, sd] = app.full.nx; if (!app.nextMap || app.nextMap.seed !== sd || app.nextMap.th !== th) app.nextMap = makeMap(sd, th); view.prepare(app.nextMap, ms) }

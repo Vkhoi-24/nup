@@ -17,6 +17,8 @@ const PI = Math.PI, MOON = new THREE.Color('#8fa6e8'), MIST = new THREE.Color('#
 // điểm phát sáng của đồ trang trí, để vẽ quầng sáng
 const GLOW = { pendant: [[0, -0.97, 0, 0.9]], garland: Array.from({ length: 7 }, (_, i) => [-4.2 + i * 1.4, -Math.sin(((i + 0.5) / 7) * PI) * 0.45 - 0.18, 0, 1.5]), stringlight: Array.from({ length: 18 }, (_, i) => [-4.25 + i * 0.5, -0.2, 0, 0.42]), highbay: [[0, -1.05, 0, 1.6]], mirror: [[0, 0.46, 0.08, 0.7]], facade: [[-1, 1.1, 0.5, 2.6], [1, 1.1, 0.5, 2.6]] }
 
+const MP_MIN = 0.7, MP_MAX = 4
+const store = o => { try { localStorage.setItem('nup.mp', JSON.stringify(o)) } catch {} }
 export class View {
   constructor(canvas) {
     const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }))
@@ -41,7 +43,8 @@ export class View {
     this.world = new THREE.Group(); this.scene.add(this.world)
     this.people = new Map(); this.ghosts = new Map(); this.inst = []; this.bumps = []; this.keep = new Set()
     this.dark = 0; this.darkTo = 0; this.shake = 0; this.tick = 0
-    this.scale = 1; this.cap = 1; this.slow = 0; this.good = 0; this.ft = 16
+    this.ft = 16; this.slow = 0; this.gp = []; this.qs = []
+    const gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'); this.gpu = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.big = /nvidia|geforce|radeon rx|apple m\d/i.test(this.gpu)
     const bg = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2)
     this.blobs = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ map: blobTex(), color: '#1c120a', transparent: true, opacity: 0.44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 460)
     this.blobs.frustumCulled = false; this.blobs.renderOrder = 1; this.blobs.count = 0
@@ -50,6 +53,7 @@ export class View {
     this.setQuality('auto')
     // trình duyệt lấy lại card đồ họa (máy ngủ, quá tải) rồi trả về: dựng lại ánh sáng môi trường và ảnh, kẻo cảnh tối sầm
     canvas.addEventListener('webglcontextrestored', () => setTimeout(() => {
+      this.qs = []; this.gp = []; this.timer = this.r.getContext().getExtension('EXT_disjoint_timer_query_webgl2')
       this.pm = new THREE.PMREMGenerator(r); this.envs = { room: this.pm.fromScene(new RoomEnvironment(), 0.04).texture }
       this.scene.traverse(o => { for (const m of [].concat(o.material || [])) { for (const k of ['map', 'bumpMap']) if (m[k]) m[k].needsUpdate = true; m.needsUpdate = true } }); U.uN.value.needsUpdate = true
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null }
@@ -57,7 +61,9 @@ export class View {
     }, 0))
   }
   // ---- chất lượng ----
-  setQuality(q) { this.pick = q; this.scale = 1; this.cap = 1; this.level({ low: 0, med: 2, high: 3 }[q] ?? (this.phone ? 1 : 3)) }
+  // mp: số triệu điểm ảnh được vẽ mỗi khung. Màn hình nét cao có tới 4-8 triệu điểm, card tích hợp không kham nổi, nên bắt đầu ở mức vừa sức rồi tự chỉnh.
+  // Mức đã tìm được thì nhớ lại cho lần sau, để vào ván là mượt ngay
+  setQuality(q) { this.pick = q; let s = 0; try { const o = JSON.parse(localStorage.getItem('nup.mp')); if (o && o.g === this.gpu && o.q === q) s = +o.v } catch {} this.mp = s >= MP_MIN && s <= MP_MAX ? s : this.phone ? 1.1 : this.big ? 3.2 : 1.35; this.gp = []; this.slow = 0; this.level({ low: 0, med: 2, high: 3 }[q] ?? (this.phone ? 1 : 3)) }
   level(l) {
     this.lv = l; this.spots(this.dark > 0 || this.darkTo > 0)
     detail.q = l >= 2 ? 1 : 0.7
@@ -73,15 +79,30 @@ export class View {
   size() {
     const w = this.r.domElement.clientWidth || innerWidth, h = this.r.domElement.clientHeight || innerHeight, dpr = window.devicePixelRatio || 1
     const top = [0.8, Math.min(dpr, 1.5), Math.min(dpr, 1.35), Math.min(dpr, 1.75)][this.lv]
-    this.r.setPixelRatio(top * this.scale); this.r.setSize(w, h, false)
+    this.full = (w * h * top * top) / 1e6; this.r.setDrawingBufferSize(w, h, top * Math.min(1, Math.sqrt(this.mp / this.full))) // một lệnh, để vùng nhớ hình chỉ bị cấp lại một lần
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix()
   }
-  // tự chỉnh độ phân giải theo tốc độ máy, hết cách mới hạ chất lượng
-  adapt(ms) {
-    if (ms > 200) return
-    this.ft = lerp(this.ft, Math.min(ms, 90), 0.05)
-    if (this.ft > 23) { this.good = 0; if ((this.slow += ms) > 1400) { this.slow = 0; if (this.scale > 0.62) { this.cap = this.scale - 0.04; this.scale = Math.max(0.6, this.scale - 0.13); this.size() } else if (this.lv > 0 && this.pick === 'auto') { this.scale = 0.85; this.cap = 1; this.level(this.lv - 1) } this.ft = 17 } }
-    else { this.slow = Math.max(0, this.slow - ms * 0.4); if (this.ft < 18.5 && this.scale < this.cap - 0.02) { if ((this.good += ms) > 9000) { this.good = 0; this.scale = Math.min(this.cap, this.scale + 0.08); this.size() } } }
+  // Tự chỉnh độ nét theo tốc độ máy, nhắm 60 hình/giây. Đổi độ nét làm khựng một nhịp nên tính thẳng ra mức cần, không dò từng nấc.
+  // when: 'play' đang chơi, 'calm' giữa hai ván, 'menu'. Chỉ tăng độ nét giữa hai ván, và dựa trên số đo lúc chơi: cảnh ở menu nhẹ hơn nên không dùng để đoán
+  adapt(ms, when) {
+    if (ms > 200 || this.wait) return
+    this.ft = lerp(this.ft, Math.min(ms, 60), 0.06); if (this.hush > 0) { this.hush -= ms; return }
+    const n = this.gp.length, g = n >= 12 ? [...this.gp].sort((p, q) => p - q)[Math.floor(n * 0.7)] : 0, now = Math.min(this.mp, this.full)
+    // có đồng hồ của card đồ họa thì tin nó; không có thì nhìn nhịp khung hình
+    const over = g ? g > 11.8 && this.ft > 12 : !this.timer && this.ft > 19.5
+    if (over) { if ((this.slow += ms) > 700) { const k = g ? 9.8 / g : 15.5 / this.ft; if (now > MP_MIN * 1.05) this.budget(Math.max(MP_MIN, now * Math.max(0.45, k))); else if (this.lv > 0 && this.pick === 'auto') { this.level(this.lv - 1); this.rest() } } return }
+    this.slow = Math.max(0, this.slow - ms * 0.5)
+    if (when === 'play' && g) this.peak = Math.max(this.peak || 0, g)
+    else if (when === 'calm' && this.peak) { const k = this.peak; this.peak = 0; if (k < 8 && this.mp < Math.min(this.full, MP_MAX) * 0.93) this.budget(Math.min(MP_MAX, this.full, this.mp * Math.min(1.7, 9.5 / k))) }
+  }
+  budget(v) { this.mp = v; this.size(); this.rest(); store({ g: this.gpu, q: this.pick, v: +v.toFixed(2) }) }
+  rest() { this.peak = 0; this.gp = []; this.slow = 0; this.hush = 500; this.ft = 16 }
+  // đo thời gian card đồ họa vẽ một khung, bốn khung đo một lần
+  timed(draw) {
+    const x = this.timer, gl = x && this.r.getContext(); if (!x || this.tick % 4 || this.qs.length > 5) return draw()
+    const q = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, q); draw(); gl.endQuery(x.TIME_ELAPSED_EXT); this.qs.push(q)
+    const bad = gl.getParameter(x.GPU_DISJOINT_EXT)
+    while (this.qs.length && gl.getQueryParameter(this.qs[0], gl.QUERY_RESULT_AVAILABLE)) { const p = this.qs.shift(); if (!bad && !(this.hush > 0)) { this.gp.push(gl.getQueryParameter(p, gl.QUERY_RESULT) / 1e6); if (this.gp.length > 24) this.gp.shift() } gl.deleteQuery(p) }
   }
 
   // ---- dựng map ----
@@ -153,10 +174,26 @@ export class View {
     this.lights(map, L, glow)
     this.blobs.count = bi; this.blobs.instanceMatrix.needsUpdate = true
     this.r.shadowMap.needsUpdate = true
-    if (this.wait === 0) this.warm()
+    if (this.wait === 0) this.primer()
   }
-  // biên dịch sẵn bản có đèn pin ở luồng khác
-  warm() { const on = this.torch.visible; this.spots(true); this.r.compileAsync(this.scene, this.cam).catch(() => {}); this.spots(on) }
+  // Lần đầu một hiệu ứng xuất hiện, trình duyệt phải biên dịch nó và khựng 20-60 ms ngay giữa lúc bắn nhau. Nên vẽ thử tất cả ngay lúc dựng map, khung thử này không hiện lên màn hình.
+  // Phải thử riêng lúc sáng đèn và lúc cúp điện vì mỗi số lượng đèn là một chương trình khác, và vật liệu không ăn ánh sáng thì không tự đổi chương trình.
+  // Giữ lại vật liệu mẫu (this.kit): vật liệu cuối cùng cùng loại bị hủy thì chương trình cũng bị xóa, lần sau lại phải biên dịch từ đầu
+  primer() {
+    this.kit = this.kit || new Map(); const on = this.torch.visible, hv = this.hand.visible; this.hand.visible = true; this.cam.updateMatrixWorld()
+    const p = this.cam.position.clone().addScaledVector(this.cam.getWorldDirection(new THREE.Vector3()), 4), { x, y, z } = p
+    for (const k of [true, false]) {
+      this.spots(k); this.ring(x, y, z, 1, '#ffffff'); this.beam([x, y, z], [x + 1, y, z], '#ffffff'); this.text(x, y, z, '+1', '#27323f'); this.poof(x, y, z)
+      this.marks([[-1, x, z, 9, y]], [{ n: -1, x, y, z }], [[-1, x, z, y]]); this.shades([{ n: -1, form: -1, x, y, z, yaw: 0, k: 0.5 }], performance.now())
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texts[0].material.map, transparent: true, depthTest: true })), cone = this.coneM && new THREE.Mesh(this.coneG, this.coneM.clone()), line = new THREE.LineSegments(this.iceE, this.iceL.clone()), o = this.shadeO.get(-1), pre = this.shadeM[0].clone(); o.children[0].material = pre
+      const halo = [this.haloM, this.bombH].map(m => new THREE.Mesh(this.haloG, m.clone())), add = [tag, line, ...halo, ...(cone ? [cone] : [])]; for (const m of add) { m.position.copy(p); this.scene.add(m) }
+      this.fx(0.001); this.r.render(this.scene, this.cam)
+      const all = [...this.rings, ...this.beams, ...this.texts, ...add, ...o.children], key = [k, this.lv, this.scene.environment && this.scene.environment.uuid].join(), had = this.kit.has(key)
+      for (const m of all) { this.scene.remove(m); if (had) m.material.dispose() } this.scene.remove(o); if (!had) this.kit.set(key, all.map(m => m.material))
+      this.shadeO.clear(); this.rings = []; this.beams = []; this.texts = []; this.pf = []; this.marks([], [])
+    }
+    this.spots(on); this.hand.visible = hv
+  }
   // đổi qua lại giữa bản chi tiết và bản nhẹ theo khoảng cách tới máy quay, mỗi khung xét một phần
   lods(all) {
     const c = this.cam.position, L = this.lod, n = all ? L.length : Math.ceil(L.length / 10), R = [0, 6, 9, 13][this.lv]
@@ -171,7 +208,7 @@ export class View {
     const uvw = (m, s) => { const a = m.geometry.attributes.uv, p = m.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setXY(i, (p.getX(i) + m.position.x) / s, (p.getY(i) - m.position.z) / s) }
     const up = map.up, zone = (x, z, y = 0) => map.zones.find(q => q.y === y && Math.abs(x - q.x) <= q.w / 2 && Math.abs(z - q.z) <= q.d / 2)
     this.fm = this.fm || new Map()
-    const fmat = k => { if (!this.fm.has(k)) { const t = floorMap(k); t.anisotropy = 8; this.fm.set(k, new THREE.MeshStandardMaterial({ map: t, color: '#e9e8e0', roughness: FLOOR[k][1], ...(this.phone ? {} : { bumpMap: t, bumpScale: FLOOR[k][1] > 0.7 ? 1.6 : 0.9 }) })) } return this.fm.get(k) }
+    const fmat = k => { if (!this.fm.has(k)) { const t = floorMap(k); t.anisotropy = 8; this.fm.set(k, new THREE.MeshLambertMaterial({ map: t, color: '#e9e8e0', ...(this.phone ? {} : { bumpMap: t, bumpScale: FLOOR[k][1] > 0.7 ? 1.6 : 0.9 }) })) } return this.fm.get(k) }
     U.uH.value = H; U.uY.value = up ? up.y : 99; U.uH2.value = up ? up.H2 - up.y : H; U.uGlow.value = L.glow || 1
     // sàn từng khu, rồi một lớp bóng mềm phủ lên trên
     for (const z of map.zones) { const f = z.y && up.floor ? [up.floor] : L.z[z.kind].f, k = f[z.tint % f.length], m = plane(z.w, z.d, fmat(k), z.x, z.y ? z.y + 0.004 : 0, z.z, -PI / 2, 0); m.receiveShadow = true; m.renderOrder = 0.5; uvw(m, FLOOR[k][0]) } // sàn vẽ sau đồ đạc để khỏi tô phần bị che
@@ -309,12 +346,12 @@ export class View {
     this.glowFloor(lamps, rays, L)
     const sh = (kit, mat, cast = true) => { if (kit.g.length) { const m = add(new THREE.Mesh(mergeGeometries(kit.g), mat)); m.castShadow = cast; m.receiveShadow = true } }
     sh(wk, this.wallMat); sh(k, this.mat, !!map.sky || map.zones.some(z => z.sky))
-    if (gk.g.length) { this.gm = this.gm || new THREE.MeshStandardMaterial({ color: '#cfe8ef', transparent: true, opacity: 0.17, roughness: 0.06, metalness: 0, depthWrite: false }); add(new THREE.Mesh(mergeGeometries(gk.g), this.gm)).renderOrder = 3 }
+    if (gk.g.length) { this.gm = this.gm || new THREE.MeshLambertMaterial({ color: '#cfe8ef', transparent: true, opacity: 0.17, depthWrite: false }); add(new THREE.Mesh(mergeGeometries(gk.g), this.gm)).renderOrder = 3 }
     // mặt đất xung quanh, biển
-    if (L.sky) { const m = plane(240, 240, new THREE.MeshStandardMaterial({ color: L.out, roughness: 1 }), 0, -0.03, L.edge === 'beach' ? 120 - D / 2 - 1.5 : 0, -PI / 2, 0); m.userData.own = true; m.receiveShadow = true }
+    if (L.sky) { const m = plane(240, 240, new THREE.MeshLambertMaterial({ color: L.out }), 0, -0.03, L.edge === 'beach' ? 120 - D / 2 - 1.5 : 0, -PI / 2, 0); m.userData.own = true; m.receiveShadow = true }
     this.water = null
     if (L.edge === 'beach') {
-      const wt = waterTex(), sea = plane(260, 130, new THREE.MeshStandardMaterial({ map: wt, roughness: 0.16, color: '#eafcff' }), 0, -0.1, -D / 2 - 65.4, -PI / 2, 0); wt.repeat.set(34, 17)
+      const wt = waterTex(), sea = plane(260, 130, new THREE.MeshLambertMaterial({ map: wt, color: '#eafcff' }), 0, -0.1, -D / 2 - 65.4, -PI / 2, 0); wt.repeat.set(34, 17)
       const fm = foamTex(), foam = plane(120, 3.2, new THREE.MeshBasicMaterial({ map: fm, transparent: true, depthWrite: false }), 0, -0.012, -D / 2 - 1.7, -PI / 2, 0); fm.repeat.set(9, 1); foam.renderOrder = 1
       this.water = { sea, foam, wt, fm, z: -D / 2 - 1.7 }
       const ik = new Kit(); for (const [x, z, s] of [[-60, -95, 1], [48, -110, 1.3], [90, -90, 0.8]]) for (let i = 0; i < 4; i++) ik.cone(9 * s, 13 * s, mix('#7fa79a', '#cfe9f5', 0.45), [x + i * 9 * s, 4 * s - i * 1.4, z], [0, i, 0], 7)
@@ -491,8 +528,8 @@ export class View {
     for (const [n, g] of this.ghosts) if (!live.has(n)) { this.batch.deleteInstance(g.id); this.ghosts.delete(n); moved = true }
     this.blobs.count = bi; this.blobs.instanceMatrix.needsUpdate = true
     // bóng đổ chỉ vẽ lại khi có thứ chuyển động, và cách khung
-    if ((moved || this.bumps.length || this.settle > 0) && this.tick % 3 === 0) this.r.shadowMap.needsUpdate = true
-    this.settle = moved ? 6 : Math.max(0, (this.settle || 0) - 1)
+    if ((moved || this.bumps.length || this.settle > 0) && performance.now() - (this.shAt || 0) > (this.big ? 45 : 120)) { this.shAt = performance.now(); this.r.shadowMap.needsUpdate = true } // vẽ lại bóng đổ tốn 5-7 ms trên card tích hợp nên giãn nhịp ra
+    this.settle = moved ? 200 : Math.max(0, (this.settle || 0) - dt * 1000)
   }
   // sao trên map và khối băng quanh người bị đóng băng
   marks(stars, ice, bombs = []) {
@@ -614,9 +651,9 @@ export class View {
   render() {
     if (this.lod && this.lod.length) { this.lods(this.fresh !== this.map); this.fresh = this.map }
     // lần đầu mở trang: biên dịch hiệu ứng ở luồng khác, menu bấm được ngay, xong thì hình hiện dần; quá 4 giây thì vẽ luôn
-    if (this.wait === undefined) { const c = this.r.domElement, go = () => { if (this.wait) { this.wait = 0; c.style.opacity = ''; this.warm() } }; c.style.opacity = 0; this.wait = performance.now() + 4000; this.r.compileAsync(this.scene, this.cam).then(go, go) }
-    if (this.wait) { if (performance.now() < this.wait) return; this.wait = 0; this.r.domElement.style.opacity = '' }
-    this.r.render(this.scene, this.cam)
+    if (this.wait === undefined) { const c = this.r.domElement, go = () => { if (this.wait) { this.primer(); this.wait = 0; c.style.opacity = '' } }; c.style.opacity = 0; this.wait = performance.now() + 4000; this.r.compileAsync(this.scene, this.cam).then(go, go) }
+    if (this.wait) { if (performance.now() < this.wait) return; this.primer(); this.wait = 0; this.r.domElement.style.opacity = '' }
+    this.timed(() => this.r.render(this.scene, this.cam))
   }
 }
 const V3 = (R, ...a) => R.pick(a)

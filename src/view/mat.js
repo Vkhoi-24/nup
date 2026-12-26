@@ -7,7 +7,7 @@ const noise = (() => { const n = 128, a = new Uint8Array(n * n); let s = 7; for 
 U.uN = { value: noise }
 const NOISE = 'uniform sampler2D uN;float vn(vec3 p){return texture2D(uN,(p.xy+p.z*vec2(.73,.41))*.0078125).r;}'
 export function vcMat(o = {}) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0 })
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }) // Lambert nhẹ hơn Standard khoảng 30% mỗi khung mà nhìn gần như nhau, vì cảnh hầu như không có chỗ bóng loáng
   m.defines = { ...m.defines, FINE: 1 }
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U)
@@ -47,8 +47,6 @@ export function vcMat(o = {}) {
       else if(mc==7)diffuseColor.rgb*=1.-fd*.1*(vn(vLP*42.)-.4);
       else if(mc==6)diffuseColor.rgb*=1.-fd*.22*(vn(vLP*17.)-.55);}
       #endif`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor=mc==1?.6:mc==2?.96:mc==3?.34:mc==4?.2:mc==6?.68:mc==7?.92:roughness;`)
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mc==3?.78:0.;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(mc==5)totalEmissiveRadiance+=diffuseColor.rgb*uGlow;')
       .replace('#include <opaque_fragment>', `float nv=1.-saturate(dot(normalize(vViewPosition),normal));
       if(mc==2)outgoingLight+=diffuseColor.rgb*nv*nv*nv*.3;else if(mc<2||mc==7)outgoingLight+=diffuseColor.rgb*nv*nv*nv*.12;else if(mc==6)outgoingLight+=diffuseColor.rgb*.1;
